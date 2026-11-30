@@ -12,6 +12,7 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
     {
     public:
         std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
+        std::array<std::atomic<juce::AudioFormatWriter::ThreadedWriter*>, 8> channelWriters {};
         std::atomic<bool> monitorEnabled { false };
         void audioDeviceIOCallbackWithContext(const float* const* input, int inputChannels,
             float* const* outputChannelData, int numOutputChannels, int samples, const juce::AudioIODeviceCallbackContext&) override
@@ -20,6 +21,10 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
             if (inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
             const float* channels[2] { input[0], inputChannels > 1 && input[1] != nullptr ? input[1] : input[0] };
             if (active != nullptr) active->write(channels, samples);
+            for (int ch = 0; ch < juce::jmin(inputChannels, 8); ++ch)
+                if (input[ch] != nullptr)
+                    if (auto* channelWriter = channelWriters[(size_t)ch].load(std::memory_order_relaxed))
+                    { const float* mono[1] { input[ch] }; channelWriter->write(mono, samples); }
             if (monitorEnabled.load(std::memory_order_relaxed) && outputChannelData != nullptr)
             {
                 const int channelsToMonitor = juce::jmin(2, numOutputChannels);
@@ -87,12 +92,16 @@ private:
     juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
     InputCaptureCallback inputCaptureCallback;
-    juce::TextButton audioSettingsButton { "AUDIO SETUP" }, inputMonitorButton { "MONITOR OFF" };
+    juce::TextButton audioSettingsButton { "AUDIO SETUP" }, inputMonitorButton { "MONITOR OFF" }, punchInButton { "PUNCH IN" };
     std::unique_ptr<juce::DocumentWindow> audioSettingsWindow;
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
     bool recording = false;
+    bool recordingPunchIn = false;
+    juce::int64 punchInStartSamples = 0;
     juce::File activeVocalRecordingFile;
+    std::array<std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter>, 8> channelRecordingWriters;
+    std::array<juce::File, 8> channelRecordingFiles;
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, saveSessionButton{"Save"}, loadSessionButton{"Open"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
