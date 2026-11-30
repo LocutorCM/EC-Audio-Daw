@@ -31,6 +31,6 @@ The native effects are first functional DSP implementations, not finished commer
 
 ## Important limitations before release
 - Ten plugin instances per track are represented in the current host, with per-insert bypass and adjacent-slot reordering. External AU/VST3 compatibility, stability, latency compensation and real-world multi-plugin stress testing still require validation.
-- Plugin editor windows are managed independently per track and insert. Insert bypass and moving an insert into an adjacent empty slot are supported; parameter automation and a preset browser remain future work.
+- Plugin editor windows are managed independently per track and insert. Insert bypass (including offline export) and moving an insert into an adjacent slot are supported; parameter automation and a preset browser remain future work.
 - Recording, clip editing, time alignment, pan controls, buses, sends, and mastering/loudness tools remain in development.
 - The app and AU/VST3 bundles must pass the current Intel GitHub Actions build and be tested in a real macOS 12+ Intel environment before distribution.
