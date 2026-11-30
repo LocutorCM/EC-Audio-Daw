@@ -8,8 +8,8 @@ void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButt
 }
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
- for(auto* b:{&importButton,&addTrackButton,&playButton,&stopButton,&recordButton,&exportButton}) addAndMakeVisible(b);
- buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));
+ for(auto* b:{&importButton,&addTrackButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton}) addAndMakeVisible(b);
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
  setWantsKeyboardFocus(true);
@@ -37,7 +37,7 @@ MainComponent::MainComponent(){
  exportButton.onClick=[this]{exportMix();};
  setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);getDeviceManager().removeAudioCallback(&inputCaptureCallback);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
@@ -111,7 +111,7 @@ void MainComponent::beginRecording()
             activeRecordingWriter.store(recordingWriter.get(), std::memory_order_release);
             recording = true;
             recordButton.setButtonText("■ REC");
-            setStatus("RECORDING STEREO MIX · " + file.getFileName());
+            setStatus("RECORDING MASTER + INPUT · " + file.getFileName());
         });
 }
 void MainComponent::finishRecording()
@@ -472,7 +472,7 @@ void MainComponent::resized()
     playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));
+    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));\n    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));
     tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
     statusLabel.setBounds(header.reduced(8,18));
     brandLabel.setBounds(28,12,160,25);
