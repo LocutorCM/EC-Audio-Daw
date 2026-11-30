@@ -6,6 +6,22 @@
 
 class MainComponent final : public juce::AudioAppComponent, private juce::Timer
 {
+    class InputCaptureCallback final : public juce::AudioIODeviceCallback
+    {
+    public:
+        std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
+        void audioDeviceIOCallbackWithContext(const float* const* input, int inputChannels,
+            float* const*, int, int samples, const juce::AudioIODeviceCallbackContext&) override
+        {
+            auto* active = writer.load(std::memory_order_relaxed);
+            if (active == nullptr || inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
+            const float* channels[2] { input[0], inputChannels > 1 && input[1] != nullptr ? input[1] : input[0] };
+            active->write(channels, samples);
+        }
+        void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
+        void audioDeviceStopped() override {}
+    };
+{
 public:
     MainComponent();
     ~MainComponent() override;
@@ -52,6 +68,9 @@ private:
     std::vector<std::unique_ptr<Track>> tracks;
     juce::AudioBuffer<float> scratch;
     juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
+    InputCaptureCallback inputCaptureCallback;
+    juce::TextButton audioSettingsButton { "AUDIO SETUP" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
     bool recording = false;
