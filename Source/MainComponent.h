@@ -73,7 +73,7 @@ private:
     std::unique_ptr<juce::DocumentWindow> audioSettingsWindow;
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
-    bool recording = false;
+    bool recording = false;\n    juce::File activeVocalRecordingFile;
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
