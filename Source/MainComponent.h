@@ -60,6 +60,8 @@ private:
     void importFiles();
     void addFile(const juce::File&);
     void exportMix();
+    void saveSession();
+    void loadSession();
     void beginRecording();
     void finishRecording();
     void stopAll();
@@ -76,7 +78,7 @@ private:
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
     bool recording = false;\n    juce::File activeVocalRecordingFile;
-    juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
+    juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, saveSessionButton{"Save"}, loadSessionButton{"Open"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
