@@ -17,9 +17,9 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
             float* const* outputChannelData, int numOutputChannels, int samples, const juce::AudioIODeviceCallbackContext&) override
         {
             auto* active = writer.load(std::memory_order_relaxed);
-            if (active == nullptr || inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
+            if (inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
             const float* channels[2] { input[0], inputChannels > 1 && input[1] != nullptr ? input[1] : input[0] };
-            active->write(channels, samples);
+            if (active != nullptr) active->write(channels, samples);
             if (monitorEnabled.load(std::memory_order_relaxed) && outputChannelData != nullptr)
             {
                 const int channelsToMonitor = juce::jmin(2, numOutputChannels);
