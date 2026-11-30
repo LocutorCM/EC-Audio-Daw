@@ -37,12 +37,13 @@ MainComponent::MainComponent(){
  exportButton.onClick=[this]{exportMix();};
  setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();for(auto& p:pluginInstances)p.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
  if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false);
  for(auto& t:tracks){if(!t->source||t->mute||(solo&&!t->solo))continue;scratch.clear();t->transport.getNextAudioBlock({&scratch,0,info.numSamples});
+ { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(auto& plugin:t->plugins) if(plugin) plugin->processBlock(scratch,midi); }
  float automatedGain = t->gain;
  if (!t->gainAutomation.empty())
  {
@@ -61,12 +62,6 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  float l=automatedGain*(t->pan>0?1.0f-t->pan:1.0f),r=automatedGain*(t->pan<0?1.0f+t->pan:1.0f);
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
- {
-     const juce::ScopedLock lock(pluginLock);
-     juce::MidiBuffer midi;
-     for (auto& plugin : pluginInstances)
-         if (plugin) plugin->processBlock(*info.buffer, midi);
- }
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
         writer->write (*info.buffer, info.startSample, info.numSamples);
  if(isPlaying)playhead+=info.numSamples;
@@ -86,7 +81,7 @@ void MainComponent::addFile(const juce::File& f){
   for(auto s=a;s<z;s+=juce::jmax((juce::int64)1,(z-a)/48)){if(reader->read(&one,0,1,s,true,false))for(int ch=0;ch<one.getNumChannels();++ch)peak=juce::jmax(peak,std::abs(one.getSample(ch,0)));}
   t->peaks[(size_t)i]=peak;}
  t->source=std::make_unique<juce::AudioFormatReaderSource>(reader.release(),true);t->transport.setSource(t->source.get(),0,nullptr,rate);t->transport.prepareToPlay(512,sampleRate);
- tracks.push_back(std::move(t));selectedTrack=(int)tracks.size()-1;setStatus("IMPORTED  ·  "+f.getFileName());repaint();
+ tracks.push_back(std::move(t));selectedTrack=(int)tracks.size()-1;refreshPluginSlotsForSelectedTrack();setStatus("IMPORTED  ·  "+f.getFileName());repaint();
 }
 void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
 void MainComponent::beginRecording()
@@ -128,12 +123,12 @@ void MainComponent::exportMix(){
  auto chooser=std::make_shared<juce::FileChooser>("Export stereo WAV",juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Daw Mix.wav"),"*.wav");
  chooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[this,chooser](const juce::FileChooser& fc){
   auto file=fc.getResult();if(file==juce::File())return;if(file.getFileExtension().isEmpty())file=file.withFileExtension(".wav");
-  constexpr double outRate=44100;constexpr int block=2048;juce::WavAudioFormat wav;auto stream=file.createOutputStream();if(!stream){setStatus("Cannot create export file.");return;}
+  const double outRate=sampleRate;constexpr int block=512;juce::WavAudioFormat wav;auto stream=file.createOutputStream();if(!stream){setStatus("Cannot create export file.");return;}
   std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(),outRate,2,24,{},0));if(!writer){setStatus("Cannot create WAV writer.");return;}
-  std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;juce::int64 longest=0;
-  for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;longest=juce::jmax(longest,(juce::int64)(rd->lengthInSamples*outRate/rd->sampleRate));auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);p->start();src.push_back(std::move(s));players.push_back(std::move(p));}
+  std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;std::vector<int> trackIndices;juce::int64 longest=0;
+  for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;longest=juce::jmax(longest,(juce::int64)(rd->lengthInSamples*outRate/rd->sampleRate));auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);p->start();src.push_back(std::move(s));players.push_back(std::move(p));trackIndices.push_back((int)(&t-&tracks[0]));}
   juce::AudioBuffer<float> mix(2,block),tmp(2,block);bool anySolo=false;for(auto& t:tracks)anySolo|=t->solo;
-  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[i];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});mix.addFrom(0,0,tmp,0,0,n,t.gain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,t.gain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
+  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(auto& plugin:t.plugins)if(plugin)plugin->processBlock(tmp,midi);}mix.addFrom(0,0,tmp,0,0,n,t.gain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,t.gain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
   writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
  });
 }
@@ -175,12 +170,20 @@ void MainComponent::scanPlugins()
 
 void MainComponent::pluginSlotChanged(int slot, int itemId)
 {
-    if (slot < 0 || slot >= 10) return;
+    if (!juce::isPositiveAndBelow(slot, 10)) return;
+    if (!juce::isPositiveAndBelow(selectedTrack, (int)tracks.size()))
+    {
+        setStatus("IMPORT OR SELECT A TRACK BEFORE ADDING INSERTS");
+        return;
+    }
     const juce::ScopedLock lock(pluginLock);
+    pluginWindows[(size_t)slot].reset();
+    auto& track = *tracks[(size_t)selectedTrack];
     if (itemId <= 1)
     {
-        pluginInstances[(size_t)slot].reset();
-        setStatus("INSERT " + juce::String(slot + 1) + " CLEARED");
+        track.plugins[(size_t)slot].reset();
+        track.pluginSelection[(size_t)slot] = 1;
+        setStatus("TRACK INSERT " + juce::String(slot + 1) + " CLEARED");
         return;
     }
     const int index = itemId - 2;
@@ -194,8 +197,9 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
     }
     instance->enableAllBuses();
     instance->prepareToPlay(sampleRate, 512);
-    pluginInstances[(size_t)slot] = std::move(instance);
-    setStatus("PLUGIN SELECTED · " + pluginDescriptions.getReference(index).name);
+    track.plugins[(size_t)slot] = std::move(instance);
+    track.pluginSelection[(size_t)slot] = itemId;
+    setStatus("TRACK INSERT LOADED · " + pluginDescriptions.getReference(index).name);
 }
 void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  auto& t=*tracks[(size_t)i];g.setColour(i%2?juce::Colour(0xff121a25):juce::Colour(0xff151d29));g.fillRect(a);g.setColour(line);g.drawHorizontalLine(a.getBottom(),(float)a.getX(),(float)a.getRight());
@@ -489,7 +493,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
         auto lanes = timelineArea.withTrimmedTop (38).reduced (0, 2);
         const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
-        selectedTrack = index;
+        if (selectedTrack != index) { selectedTrack = index; refreshPluginSlotsForSelectedTrack(); }
         if (e.mods.isAltDown() && p.x >= timelineArea.getX()+148)
         {
             auto& points = tracks[(size_t)index]->gainAutomation;
@@ -523,7 +527,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
         if (index >= 0 && index < count)
         {
             draggingMixerTrack = index;
-            selectedTrack = index;
+            if (selectedTrack != index) { selectedTrack = index; refreshPluginSlotsForSelectedTrack(); }
             mouseDrag (e);
         }
     }
@@ -552,8 +556,9 @@ void MainComponent::openPluginEditor(int slot)
 {
     if (!juce::isPositiveAndBelow(slot, 10))
         return;
+    if (!juce::isPositiveAndBelow(selectedTrack, (int)tracks.size())) { setStatus("SELECT A TRACK FIRST"); return; }
     const juce::ScopedLock lock(pluginLock);
-    auto& plugin = pluginInstances[(size_t)slot];
+    auto& plugin = tracks[(size_t)selectedTrack]->plugins[(size_t)slot];
     if (!plugin)
     {
         setStatus("LOAD A PLUGIN IN INSERT " + juce::String(slot + 1) + " FIRST");
@@ -598,6 +603,7 @@ void MainComponent::removeSelectedTrack()
     track->source.reset();
     tracks.erase(tracks.begin() + selectedTrack);
     selectedTrack = juce::jlimit(0, juce::jmax(0, (int) tracks.size() - 1), selectedTrack);
+    refreshPluginSlotsForSelectedTrack();
     setStatus("TRACK REMOVED");
     repaint();
 }
@@ -640,4 +646,16 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
         repaint(); return true;
     }
     return false;
+}
+
+void MainComponent::refreshPluginSlotsForSelectedTrack()
+{
+    for (int i = 0; i < 10; ++i)
+    {
+        pluginWindows[(size_t)i].reset();
+        const int selection = juce::isPositiveAndBelow(selectedTrack, (int)tracks.size())
+            ? tracks[(size_t)selectedTrack]->pluginSelection[(size_t)i] : 1;
+        pluginSlots[(size_t)i]->setSelectedId(selection, juce::dontSendNotification);
+    }
+    repaint(inspectorArea);
 }
