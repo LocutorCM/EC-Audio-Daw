@@ -17,6 +17,8 @@ juce_add_gui_app(EC_Audio_Daw
   COMPANY_NAME "EC Audio"
   BUNDLE_ID "com.ecaudio.daw")
 
+juce_generate_juce_header(EC_Audio_Daw)
+
 target_sources(EC_Audio_Daw PRIVATE
   Source/Main.cpp
   Source/MainComponent.cpp
@@ -54,6 +56,7 @@ function(add_ec_native_plugin target product plugin_code)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)
+  juce_generate_juce_header(${target})
   target_sources(${target} PRIVATE
     Source/ECNativeVocalProcessor.cpp
     Source/ECNativeVocalProcessor.h)
