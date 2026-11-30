@@ -18,8 +18,13 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
             float* const* outputChannelData, int numOutputChannels, int samples, const juce::AudioIODeviceCallbackContext&) override
         {
             auto* active = writer.load(std::memory_order_relaxed);
-            if (inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
-            const float* channels[2] { input[0], inputChannels > 1 && input[1] != nullptr ? input[1] : input[0] };
+            if (inputChannels <= 0 || input == nullptr) return;
+            int firstValid = -1;
+            for (int ch = 0; ch < inputChannels; ++ch)
+                if (input[ch] != nullptr) { firstValid = ch; break; }
+            if (firstValid < 0) return;
+            const float* channels[2] { input[firstValid],
+                inputChannels > firstValid + 1 && input[firstValid + 1] != nullptr ? input[firstValid + 1] : input[firstValid] };
             if (active != nullptr) active->write(channels, samples);
             for (int ch = 0; ch < juce::jmin(inputChannels, 8); ++ch)
                 if (input[ch] != nullptr)
@@ -32,8 +37,9 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
                     if (outputChannelData[ch] != nullptr)
                     {
                         const float* source = input[juce::jmin(ch, inputChannels - 1)];
-                        for (int i = 0; i < samples; ++i)
-                            outputChannelData[ch][i] += source[i] * 0.5f;
+                        if (source != nullptr)
+                            for (int i = 0; i < samples; ++i)
+                                outputChannelData[ch][i] += source[i] * 0.5f;
                     }
             }
         }
