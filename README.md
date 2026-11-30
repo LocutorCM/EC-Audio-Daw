@@ -24,6 +24,8 @@ cmake --build build --config Release --parallel 2
 - Ten independent plugin inserts per track, with per-channel plugin instances and editor windows
 - Six native plugin targets configured for AU and VST3: EC Equalizer, EC Compressor, EC De-Esser, EC Saturator, EC Reverb and EC Delay
 - Shared native plugin source with parameter state save/restore and a compact three-control editor
+- Per-insert bypass and adjacent insert swapping, saved with the session and respected by playback and offline export
+- `.eca` sessions copy source audio into a sibling `<Session>_Media` folder and load from that relative path, with fallback for older absolute-path sessions
 - Intel macOS workflow builds the standalone application and all six plugin targets, then uploads their bundles as one Actions artifact
 
 ## DSP implementation status
