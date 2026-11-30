@@ -62,6 +62,8 @@ private:
         juce::AudioTransportSource transport;
         std::vector<float> peaks;
         std::vector<std::pair<juce::int64, float>> gainAutomation;
+        juce::int64 timelineStartSamples = 0, trimStartSamples = 0, trimEndSamples = 0;
+        bool timelineStarted = false;
         std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> plugins;
         std::array<int, 10> pluginSelection{};
         Track() { pluginSelection.fill(1); }
@@ -106,6 +108,8 @@ private:
     bool isPlaying = false;
     int selectedTrack = 0;
     int draggingMixerTrack = -1;
+    int timelineDragTrack = -1, timelineDragMode = 0, timelineDragStartX = 0;
+    juce::int64 timelineDragOriginal = 0;
     juce::int64 playhead = 0;
     juce::Rectangle<int> timelineArea, mixerArea, libraryArea, inspectorArea;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
