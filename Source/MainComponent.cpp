@@ -712,7 +712,7 @@ void MainComponent::paint(juce::Graphics& g)
     // Tiny professional footer / state line.
     g.setColour(textSoft.withAlpha(0.8f));
     g.setFont(8.5f);
-    g.drawText("EC AUDIO ENGINE  •  STEREO  •  24-BIT WORKFLOW",
+    g.drawText("EC AUDIO ENGINE  •  SHIFT-CLICK SPLIT  •  DRAG CLIPS TO MOVE / TRIM",
                juce::Rectangle<int>(12,H-16,360,12),juce::Justification::centredLeft);
 }
 void MainComponent::resized()
@@ -780,8 +780,11 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             auto& original = *tracks[(size_t)index];
             const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
             const auto clickedTimelineSample = (juce::int64)((p.x-(timelineArea.getX()+148))*samplesPerPixel);
-            const double sourceRate = original.source ? original.source->getAudioFormatReader()->sampleRate : sampleRate;
-            const auto splitSourceSample = original.trimStartSamples + (juce::int64)((clickedTimelineSample - original.timelineStartSamples) * sourceRate / juce::jmax(1.0, sampleRate));
+            const double originalRate = original.source ? original.source->getAudioFormatReader()->sampleRate : sampleRate;
+            const double originalClipProjectLength = (original.trimEndSamples-original.trimStartSamples)*sampleRate/juce::jmax(1.0,originalRate);
+            if (clickedTimelineSample < original.timelineStartSamples || clickedTimelineSample >= original.timelineStartSamples+originalClipProjectLength)
+            { setStatus("CLICK INSIDE THE CLIP TO SPLIT"); return; }
+            const auto splitSourceSample = original.trimStartSamples + (juce::int64)((clickedTimelineSample - original.timelineStartSamples) * originalRate / juce::jmax(1.0, sampleRate));
             if (splitSourceSample > original.trimStartSamples && splitSourceSample < original.trimEndSamples)
             {
                 auto reader = std::unique_ptr<juce::AudioFormatReader>(formats.createReaderFor(original.file));
@@ -792,10 +795,10 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
                     right->colour = original.colour.brighter(0.12f); right->peaks = original.peaks;
                     right->gain = original.gain; right->pan = original.pan; right->mute = original.mute; right->solo = original.solo;
                     right->trimStartSamples = splitSourceSample; right->trimEndSamples = original.trimEndSamples;
-                    right->timelineStartSamples = original.timelineStartSamples + (juce::int64)((splitSourceSample-original.trimStartSamples)*sampleRate/juce::jmax(1.0, sourceRate));
-                    const double sourceRate = reader->sampleRate;
+                    right->timelineStartSamples = original.timelineStartSamples + (juce::int64)((splitSourceSample-original.trimStartSamples)*sampleRate/juce::jmax(1.0, originalRate));
+                    const double rightRate = reader->sampleRate;
                     right->source = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
-                    right->transport.setSource(right->source.get(), 0, nullptr, sourceRate);
+                    right->transport.setSource(right->source.get(), 0, nullptr, rightRate);
                     right->transport.prepareToPlay(512, sampleRate);
                     original.trimEndSamples = splitSourceSample;
                     tracks.insert(tracks.begin()+index+1, std::move(right));
@@ -813,6 +816,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             const int clipLeft = timelineArea.getX()+148+(int)(track.timelineStartSamples/samplesPerPixel);
             const double sourceRate = track.source ? track.source->getAudioFormatReader()->sampleRate : sampleRate;
             const int clipRight = clipLeft+(int)(((track.trimEndSamples-track.trimStartSamples)*sampleRate/juce::jmax(1.0,sourceRate))/samplesPerPixel);
+            if (p.x < clipLeft-2 || p.x > clipRight+2) { repaint(); return; }
             if (std::abs(p.x-clipLeft) <= 9) { timelineDragMode=2; timelineDragOriginal=track.trimStartSamples; }
             else if (std::abs(p.x-clipRight) <= 9) { timelineDragMode=3; timelineDragOriginal=track.trimEndSamples; }
             else { timelineDragMode=1; timelineDragOriginal=track.timelineStartSamples; }
