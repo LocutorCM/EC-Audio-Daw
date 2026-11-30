@@ -165,7 +165,18 @@ void MainComponent::exportMix(){
   std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;std::vector<int> trackIndices;juce::int64 longest=0;
   for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;longest=juce::jmax(longest,(juce::int64)(rd->lengthInSamples*outRate/rd->sampleRate));auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);p->start();src.push_back(std::move(s));players.push_back(std::move(p));trackIndices.push_back((int)(&t-&tracks[0]));}
   juce::AudioBuffer<float> mix(2,block),tmp(2,block);bool anySolo=false;for(auto& t:tracks)anySolo|=t->solo;
-  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(auto& plugin:t.plugins)if(plugin)plugin->processBlock(tmp,midi);}mix.addFrom(0,0,tmp,0,0,n,t.gain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,t.gain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
+  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(auto& plugin:t.plugins)if(plugin)plugin->processBlock(tmp,midi);}float exportGain = t.gain;
+      if (!t.gainAutomation.empty())
+      {
+          const auto position = pos;
+          auto upper = std::lower_bound(t.gainAutomation.begin(), t.gainAutomation.end(), position,
+              [](const auto& point, juce::int64 sample) { return point.first < sample; });
+          if (upper == t.gainAutomation.begin()) exportGain *= upper->second;
+          else if (upper == t.gainAutomation.end()) exportGain *= t.gainAutomation.back().second;
+          else { const auto& b=*upper; const auto& a=*(upper-1); const auto span=juce::jmax((juce::int64)1,b.first-a.first);
+              const float fraction=(float)(position-a.first)/(float)span; exportGain*=a.second+(b.second-a.second)*fraction; }
+      }
+      mix.addFrom(0,0,tmp,0,0,n,exportGain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,exportGain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
   writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
  });
 }
@@ -446,7 +457,9 @@ void MainComponent::paint(juce::Graphics& g)
         g.fillRoundedRectangle(level.toFloat(),3.0f);
         g.setColour(textSoft);
         g.setFont(8.5f);
-        const auto db = master ? juce::String("0.0 dB") : juce::String(juce::Decibels::gainToDecibels(tracks[(size_t)i]->gain),1)+" dB";
+        const auto db = master ? juce::String("0.0 dB") :
+            juce::String(juce::Decibels::gainToDecibels(tracks[(size_t)i]->gain),1)+" dB  ·  PAN "+
+            juce::String((int)std::round(tracks[(size_t)i]->pan*100));
         g.drawText(db, juce::Rectangle<int>(r.getX(),r.getBottom()-28,r.getWidth(),14),juce::Justification::centred);
         g.setColour(border);
         g.drawHorizontalLine(r.getBottom()-37,(float)r.getX()+7,(float)r.getRight()-7);
@@ -586,6 +599,10 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
     const int bottom = m.getBottom() - 26;
     const float value = juce::jlimit (0.0f, 1.0f, 1.0f - (float) (e.y - top) / (float) juce::jmax (1, bottom - top));
     tracks[(size_t) draggingMixerTrack]->gain = value;
+    const int stripLeft = m.getX() + draggingMixerTrack * channelWidth;
+    const float panValue = juce::jlimit(-1.0f, 1.0f,
+        2.0f * (float)(e.x - stripLeft) / (float)juce::jmax(1, channelWidth) - 1.0f);
+    tracks[(size_t) draggingMixerTrack]->pan = panValue;
     repaint (mixerArea);
 }
 
