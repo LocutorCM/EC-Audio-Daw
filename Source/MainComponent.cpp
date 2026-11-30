@@ -40,15 +40,15 @@ MainComponent::MainComponent(){
  loadSessionButton.onClick=[this]{loadSession();};
  audioSettingsButton.onClick=[this]{
      if(audioSettingsWindow){audioSettingsWindow->setVisible(true);audioSettingsWindow->toFront(true);return;}
-     auto* selector = new juce::AudioDeviceSelectorComponent(getDeviceManager(), 1, 2, 1, 2, false, false, true, false);
+     auto* selector = new juce::AudioDeviceSelectorComponent(deviceManager, 1, 2, 1, 2, false, false, true, false);
      auto window = std::make_unique<juce::DocumentWindow>("EC Audio · Audio Setup", panel, juce::DocumentWindow::closeButton);
      window->setUsingNativeTitleBar(true);window->setResizable(true,true);window->setContentOwned(selector,true);
      window->centreWithSize(560,440);window->setVisible(true);audioSettingsWindow=std::move(window);
  };
  setAudioChannels(2,2);
- getDeviceManager().addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
+ deviceManager.addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);getDeviceManager().removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
