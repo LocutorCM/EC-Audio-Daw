@@ -15,10 +15,24 @@ jobs:
         run: brew install cmake
       - name: Configure x86_64
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
-      - name: Build
+      - name: Build standalone and native effects
         run: cmake --build build --config Release --parallel 2
-      - name: Upload app bundle
+      - name: Upload EC Audio Daw and native plugin bundles
         uses: actions/upload-artifact@v4
         with:
           name: EC-Audio-Daw-macOS-Intel
-          path: build/EC_Audio_Daw_artefacts/Release/EC Audio Daw.app
+          path: |
+            build/EC_Audio_Daw_artefacts/Release/EC Audio Daw.app
+            build/EC_Equalizer_artefacts/Release/AU/*.component
+            build/EC_Equalizer_artefacts/Release/VST3/*.vst3
+            build/EC_Compressor_artefacts/Release/AU/*.component
+            build/EC_Compressor_artefacts/Release/VST3/*.vst3
+            build/EC_DeEsser_artefacts/Release/AU/*.component
+            build/EC_DeEsser_artefacts/Release/VST3/*.vst3
+            build/EC_Saturator_artefacts/Release/AU/*.component
+            build/EC_Saturator_artefacts/Release/VST3/*.vst3
+            build/EC_Reverb_artefacts/Release/AU/*.component
+            build/EC_Reverb_artefacts/Release/VST3/*.vst3
+            build/EC_Delay_artefacts/Release/AU/*.component
+            build/EC_Delay_artefacts/Release/VST3/*.vst3
+          if-no-files-found: error
