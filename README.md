@@ -21,7 +21,7 @@ cmake --build build --config Release --parallel 2
 - Basic per-channel gain adjustment and stereo WAV 44.1 kHz / 24-bit mixdown
 - AU and VST3 host formats enabled in the DAW
 - Plugin scanner searches standard system and user Audio Unit and VST3 plugin folders
-- Ten plugin insert selectors in the right-side rack
+- Ten independent plugin inserts per track, with per-channel plugin instances and editor windows
 - Six native plugin targets configured for AU and VST3: EC Equalizer, EC Compressor, EC De-Esser, EC Saturator, EC Reverb and EC Delay
 - Shared native plugin source with parameter state save/restore and a compact three-control editor
 - Intel macOS workflow builds the standalone application and all six plugin targets, then uploads their bundles as one Actions artifact
@@ -31,6 +31,6 @@ The native effects are first functional DSP implementations, not finished commer
 
 ## Important limitations before release
 - The current DAW plugin rack is a prototype host path and is not yet a fully independent ten-plugin chain per track.
-- Plugin editor-window management, parameter automation and preset browser are not yet complete.
+- Plugin editor windows are managed independently per track and insert. Plugin parameter automation and a preset browser are not yet implemented.
 - Recording, clip editing, time alignment, pan controls, buses, sends, and mastering/loudness tools remain in development.
 - The app and AU/VST3 bundles must pass the current Intel GitHub Actions build and be tested in a real macOS 12+ Intel environment before distribution.
