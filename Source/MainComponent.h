@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <memory>
 #include <vector>
+#include <atomic>
 
 class MainComponent final : public juce::AudioAppComponent, private juce::Timer
 {
@@ -27,6 +28,7 @@ private:
         std::unique_ptr<juce::AudioFormatReaderSource> source;
         juce::AudioTransportSource transport;
         std::vector<float> peaks;
+        std::vector<std::pair<juce::int64, float>> gainAutomation;
         float gain = 0.8f, pan = 0.0f;
         bool mute = false, solo = false;
     };
@@ -34,12 +36,18 @@ private:
     void importFiles();
     void addFile(const juce::File&);
     void exportMix();
+    void beginRecording();
+    void finishRecording();
     void stopAll();
     void setStatus(const juce::String&);
     void drawTrack(juce::Graphics&, juce::Rectangle<int>, int);
     juce::AudioFormatManager formats;
     std::vector<std::unique_ptr<Track>> tracks;
     juce::AudioBuffer<float> scratch;
+    juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
+    std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
+    bool recording = false;
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
