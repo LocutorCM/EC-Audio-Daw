@@ -8,8 +8,9 @@ void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButt
 }
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
- for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton,&inputMonitorButton}) addAndMakeVisible(b);
- buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));buttonStyle(inputMonitorButton,juce::Colour(0xff315c75));
+ for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton,&inputMonitorButton,&punchInButton}) addAndMakeVisible(b);
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));buttonStyle(inputMonitorButton,juce::Colour(0xff315c75));buttonStyle(punchInButton,juce::Colour(0xff76522b));
+ punchInButton.setClickingTogglesState(true); punchInButton.onClick=[this]{setStatus(punchInButton.getToggleState()?"PUNCH-IN ARMED · START PLAYBACK, THEN RECORD":"PUNCH-IN DISARMED");};
  inputMonitorButton.onClick=[this]{const bool enabled=!inputCaptureCallback.monitorEnabled.load();inputCaptureCallback.monitorEnabled.store(enabled);inputMonitorButton.setButtonText(enabled?"MONITOR ON":"MONITOR OFF");setStatus(enabled?"INPUT MONITORING ENABLED · USE HEADPHONES":"INPUT MONITORING DISABLED");};
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
@@ -48,7 +49,7 @@ MainComponent::MainComponent(){
  setAudioChannels(2,2);
  deviceManager.addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);for(auto& writer:inputCaptureCallback.channelWriters)writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();for(auto& writer:channelRecordingWriters)writer.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
@@ -152,27 +153,61 @@ void MainComponent::beginRecording()
                     inputCaptureCallback.writer.store(inputRecordingWriter.get(), std::memory_order_release);
                 }
             }
+            for (int channel = 0; channel < 8; ++channel)
+            {
+                channelRecordingFiles[(size_t)channel] = file.getSiblingFile(
+                    file.getFileNameWithoutExtension() + " - INPUT " + juce::String(channel + 1) + ".wav");
+                auto channelStream = channelRecordingFiles[(size_t)channel].createOutputStream();
+                if (channelStream)
+                {
+                    std::unique_ptr<juce::AudioFormatWriter> monoWriter(
+                        wav.createWriterFor(channelStream.release(), sampleRate, 1, 24, {}, 0));
+                    if (monoWriter)
+                    {
+                        channelRecordingWriters[(size_t)channel] =
+                            std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
+                                monoWriter.release(), recordingThread, 16384);
+                        inputCaptureCallback.channelWriters[(size_t)channel].store(
+                            channelRecordingWriters[(size_t)channel].get(), std::memory_order_release);
+                    }
+                }
+            }
             activeRecordingWriter.store(recordingWriter.get(), std::memory_order_release);
+            recordingPunchIn = punchInButton.getToggleState() && isPlaying;
+            punchInStartSamples = playhead;
             recording = true;
             recordButton.setButtonText("■ REC");
-            setStatus("RECORDING · MASTER MIX + DRY INPUT TAKE");
+            setStatus(recordingPunchIn ? "PUNCH-IN RECORDING · INPUT TAKE ALIGNED TO PLAYHEAD" : "RECORDING · MASTER MIX + DRY INPUT TAKE");
         });
 }
 void MainComponent::finishRecording()
 {
     activeRecordingWriter.store(nullptr, std::memory_order_release);
     inputCaptureCallback.writer.store(nullptr, std::memory_order_release);
+    for (auto& writer : inputCaptureCallback.channelWriters) writer.store(nullptr, std::memory_order_release);
     recording = false;
     recordingWriter.reset();
     inputRecordingWriter.reset();
+    for (auto& writer : channelRecordingWriters) writer.reset();
     recordButton.setButtonText("●");
     if (activeVocalRecordingFile.existsAsFile() && activeVocalRecordingFile.getSize() > 44)
     {
         addFile(activeVocalRecordingFile);
-        setStatus("VOCAL TAKE ADDED TO SESSION · " + activeVocalRecordingFile.getFileName());
+        if (recordingPunchIn && !tracks.empty()) tracks.back()->timelineStartSamples = punchInStartSamples;
+        for (int channel = 0; channel < 8; ++channel)
+        {
+            const auto& channelFile = channelRecordingFiles[(size_t)channel];
+            if (channelFile.existsAsFile() && channelFile.getSize() > 44)
+            {
+                addFile(channelFile);
+                if (recordingPunchIn && !tracks.empty()) tracks.back()->timelineStartSamples = punchInStartSamples;
+            }
+        }
+        setStatus("INPUT TAKES ADDED AS SEPARATE TRACKS");
     }
     else
         setStatus("MASTER MIX SAVED · NO INPUT SIGNAL RECORDED");
+    recordingPunchIn = false;
 }
 void MainComponent::exportMix(){
  if(tracks.empty()){setStatus("Nothing to export.");return;}
@@ -247,7 +282,7 @@ void MainComponent::saveSession()
                 {
                     juce::MemoryBlock state;
                     plugin->getStateInformation(state);
-                    state.toBase64Encoding(encoded);
+                    encoded = state.toBase64Encoding();
                     insertObject->setProperty("name", plugin->getName());
                 }
                 insertObject->setProperty("state", encoded);
@@ -692,6 +727,7 @@ void MainComponent::resized()
     exportButton.setBounds(header.removeFromRight(82).reduced(2,18));
     audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));
     inputMonitorButton.setBounds(header.removeFromRight(104).reduced(2,18));
+    punchInButton.setBounds(header.removeFromRight(94).reduced(2,18));
     tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
     statusLabel.setBounds(header.reduced(8,18));
     brandLabel.setBounds(28,12,160,25);
@@ -737,6 +773,36 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             return;
         }
         const int localX = p.x - timelineArea.getX();
+        if (localX >= 148 && e.mods.isShiftDown())
+        {
+            auto& original = *tracks[(size_t)index];
+            const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
+            const auto clickedTimelineSample = (juce::int64)((p.x-(timelineArea.getX()+148))*samplesPerPixel);
+            const auto splitSourceSample = original.trimStartSamples + clickedTimelineSample - original.timelineStartSamples;
+            if (splitSourceSample > original.trimStartSamples && splitSourceSample < original.trimEndSamples)
+            {
+                auto reader = std::unique_ptr<juce::AudioFormatReader>(formats.createReaderFor(original.file));
+                if (reader)
+                {
+                    auto right = std::make_unique<Track>();
+                    right->file = original.file; right->name = original.name + " (Split)";
+                    right->colour = original.colour.brighter(0.12f); right->peaks = original.peaks;
+                    right->gain = original.gain; right->pan = original.pan; right->mute = original.mute; right->solo = original.solo;
+                    right->trimStartSamples = splitSourceSample; right->trimEndSamples = original.trimEndSamples;
+                    right->timelineStartSamples = original.timelineStartSamples + (splitSourceSample-original.trimStartSamples);
+                    const double sourceRate = reader->sampleRate;
+                    right->source = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
+                    right->transport.setSource(right->source.get(), 0, nullptr, sourceRate);
+                    right->transport.prepareToPlay(512, sampleRate);
+                    original.trimEndSamples = splitSourceSample;
+                    tracks.insert(tracks.begin()+index+1, std::move(right));
+                    selectedTrack = index+1; refreshPluginSlotsForSelectedTrack();
+                    setStatus("CLIP SPLIT · SHIFT-CLICK"); repaint(); return;
+                }
+            }
+            setStatus("MOVE THE PLAYHEAD INSIDE THE CLIP TO SPLIT");
+            return;
+        }
         if (localX >= 148)
         {
             auto& track = *tracks[(size_t)index];
