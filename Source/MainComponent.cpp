@@ -8,8 +8,8 @@ void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButt
 }
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
- for(auto* b:{&importButton,&addTrackButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton}) addAndMakeVisible(b);
- buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));
+ for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton}) addAndMakeVisible(b);
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
  setWantsKeyboardFocus(true);
@@ -34,7 +34,7 @@ MainComponent::MainComponent(){
  importButton.onClick=[this]{importFiles();};addTrackButton.onClick=[this]{importFiles();};playButton.onClick=[this]{if(tracks.empty()){setStatus("Import audio first.");return;}for(auto& t:tracks)t->transport.start();isPlaying=true;setStatus("PLAYING  ·  "+juce::String(tracks.size())+" tracks");};
  stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
  recordButton.onClick=[this]{if(recording)finishRecording();else beginRecording();};
- exportButton.onClick=[this]{exportMix();};
+ exportButton.onClick=[this]{exportMix();};\n saveSessionButton.onClick=[this]{saveSession();};\n loadSessionButton.onClick=[this]{loadSession();};
  audioSettingsButton.onClick=[this]{
      if(audioSettingsWindow){audioSettingsWindow->setVisible(true);audioSettingsWindow->toFront(true);return;}
      auto* selector = new juce::AudioDeviceSelectorComponent(getDeviceManager(), 1, 2, 1, 2, false, false, true, false);
@@ -179,6 +179,142 @@ void MainComponent::exportMix(){
       mix.addFrom(0,0,tmp,0,0,n,exportGain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,exportGain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
   writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
  });
+}
+
+void MainComponent::saveSession()
+{
+    auto chooser = std::make_shared<juce::FileChooser>("Save EC Audio session",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("EC Audio Session.eca"),
+        "*.eca");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+        | juce::FileBrowserComponent::warnAboutOverwriting, [this, chooser](const juce::FileChooser& fc)
+    {
+        auto file = fc.getResult();
+        if (file == juce::File()) return;
+        if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".eca");
+        juce::var root(new juce::DynamicObject());
+        auto* rootObject = root.getDynamicObject();
+        rootObject->setProperty("format", "EC_AUDIO_SESSION_1");
+        rootObject->setProperty("sampleRate", sampleRate);
+        juce::Array<juce::var> savedTracks;
+        for (auto& track : tracks)
+        {
+            juce::var item(new juce::DynamicObject());
+            auto* object = item.getDynamicObject();
+            object->setProperty("file", track->file.getFullPathName());
+            object->setProperty("gain", track->gain);
+            object->setProperty("pan", track->pan);
+            object->setProperty("mute", track->mute);
+            object->setProperty("solo", track->solo);
+            juce::Array<juce::var> automation;
+            for (const auto& point : track->gainAutomation)
+            {
+                juce::var p(new juce::DynamicObject());
+                p.getDynamicObject()->setProperty("sample", (juce::int64)point.first);
+                p.getDynamicObject()->setProperty("value", point.second);
+                automation.add(p);
+            }
+            object->setProperty("automation", juce::var(automation));
+            juce::Array<juce::var> inserts;
+            for (auto& plugin : track->plugins)
+            {
+                juce::var insert(new juce::DynamicObject());
+                auto* insertObject = insert.getDynamicObject();
+                juce::String encoded;
+                if (plugin)
+                {
+                    juce::MemoryBlock state;
+                    plugin->getStateInformation(state);
+                    state.toBase64Encoding(encoded);
+                    insertObject->setProperty("name", plugin->getName());
+                }
+                insertObject->setProperty("state", encoded);
+                inserts.add(insert);
+            }
+            object->setProperty("inserts", juce::var(inserts));
+            savedTracks.add(item);
+        }
+        rootObject->setProperty("tracks", juce::var(savedTracks));
+        if (file.replaceWithText(juce::JSON::toString(root, true)))
+            setStatus("SESSION SAVED · " + file.getFileName());
+        else
+            setStatus("SESSION SAVE FAILED");
+    });
+}
+
+void MainComponent::loadSession()
+{
+    auto chooser = std::make_shared<juce::FileChooser>("Open EC Audio session",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.eca");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this, chooser](const juce::FileChooser& fc)
+    {
+        auto file = fc.getResult();
+        if (file == juce::File()) return;
+        auto root = juce::JSON::parse(file);
+        auto* rootObject = root.getDynamicObject();
+        if (rootObject == nullptr || rootObject->getProperty("format").toString() != "EC_AUDIO_SESSION_1")
+        {
+            setStatus("INVALID EC AUDIO SESSION");
+            return;
+        }
+        scanPlugins();
+        stopAll();
+        tracks.clear();
+        auto savedTracks = rootObject->getProperty("tracks");
+        if (auto* array = savedTracks.getArray())
+        {
+            for (const auto& item : *array)
+            {
+                auto* object = item.getDynamicObject();
+                if (object == nullptr) continue;
+                juce::File audioFile(object->getProperty("file").toString());
+                if (!audioFile.existsAsFile()) continue;
+                addFile(audioFile);
+                auto& track = *tracks.back();
+                track.gain = (float)object->getProperty("gain");
+                track.pan = (float)object->getProperty("pan");
+                track.mute = (bool)object->getProperty("mute");
+                track.solo = (bool)object->getProperty("solo");
+                auto automation = object->getProperty("automation");
+                if (auto* points = automation.getArray())
+                    for (const auto& point : *points)
+                        if (auto* p = point.getDynamicObject())
+                            track.gainAutomation.emplace_back((juce::int64)p->getProperty("sample"),
+                                                              (float)p->getProperty("value"));
+                auto inserts = object->getProperty("inserts");
+                if (auto* insertArray = inserts.getArray())
+                {
+                    for (int slot = 0; slot < juce::jmin(10, insertArray->size()); ++slot)
+                    {
+                        auto* insert = insertArray->getReference(slot).getDynamicObject();
+                        if (insert == nullptr) continue;
+                        const auto pluginName = insert->getProperty("name").toString();
+                        if (pluginName.isEmpty()) continue;
+                        int descriptionIndex = -1;
+                        for (int i = 0; i < pluginDescriptions.size(); ++i)
+                            if (pluginDescriptions.getReference(i).name == pluginName) { descriptionIndex = i; break; }
+                        if (descriptionIndex < 0) continue;
+                        juce::String error;
+                        auto instance = pluginFormats.createPluginInstance(pluginDescriptions.getReference(descriptionIndex),
+                                                                           sampleRate, 512, error);
+                        if (!instance) continue;
+                        instance->enableAllBuses();
+                        instance->prepareToPlay(sampleRate, 512);
+                        juce::MemoryBlock state;
+                        state.fromBase64Encoding(insert->getProperty("state").toString());
+                        if (state.getSize() > 0) instance->setStateInformation(state.getData(), (int)state.getSize());
+                        track.plugins[(size_t)slot] = std::move(instance);
+                        track.pluginSelection[(size_t)slot] = descriptionIndex + 2;
+                    }
+                }
+            }
+        }
+        selectedTrack = juce::jlimit(0, juce::jmax(0, (int)tracks.size()-1), selectedTrack);
+        refreshPluginSlotsForSelectedTrack();
+        setStatus("SESSION LOADED · " + file.getFileName());
+        repaint();
+    });
 }
 void MainComponent::timerCallback(){if(isPlaying)repaint(timelineArea);}
 
@@ -515,6 +651,8 @@ void MainComponent::resized()
     header.removeFromLeft(215);
     importButton.setBounds(header.removeFromLeft(82).reduced(2,18));
     addTrackButton.setBounds(header.removeFromLeft(82).reduced(2,18));
+    saveSessionButton.setBounds(header.removeFromLeft(66).reduced(2,18));
+    loadSessionButton.setBounds(header.removeFromLeft(66).reduced(2,18));
     playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
