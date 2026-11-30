@@ -1,4 +1,5 @@
 #include "ECNativeVocalProcessor.h"
+#include <cmath>
 
 namespace {
 class ECNativeEditor final : public juce::AudioProcessorEditor
