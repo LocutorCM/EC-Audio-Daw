@@ -60,6 +60,7 @@ public:
     void scanPlugins();
     void pluginSlotChanged (int slot, int itemId);
     void openPluginEditor (int slot);
+    void movePluginSlot (int slot, int direction);
     bool keyPressed (const juce::KeyPress&) override;
     void removeSelectedTrack();
     void refreshPluginSlotsForSelectedTrack();
@@ -78,6 +79,7 @@ private:
         std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> plugins;
         // Keep editor windows attached to their owning track and insert.
         std::array<std::unique_ptr<juce::DocumentWindow>, 10> pluginWindows;
+        std::array<std::atomic<bool>, 10> pluginBypassed {};
         std::array<int, 10> pluginSelection{};
         Track() { pluginSelection.fill(1); }
         float gain = 0.8f, pan = 0.0f;
@@ -115,7 +117,9 @@ private:
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
     std::array<std::unique_ptr<juce::TextButton>, 10> pluginEditButtons;
-    std::array<std::unique_ptr<juce::DocumentWindow>, 10> pluginWindows;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginBypassButtons;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginUpButtons;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginDownButtons;
     juce::AudioPluginFormatManager pluginFormats;
     juce::KnownPluginList knownPlugins;
     juce::Array<juce::PluginDescription> pluginDescriptions;
