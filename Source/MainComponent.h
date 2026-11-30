@@ -74,6 +74,8 @@ private:
         juce::AudioTransportSource transport;
         std::vector<float> peaks;
         std::vector<std::pair<juce::int64, float>> gainAutomation;
+        int auxBus = 0;
+        float auxSend = 0.0f;
         juce::int64 timelineStartSamples = 0, trimStartSamples = 0, trimEndSamples = 0;
         bool timelineStarted = false;
         std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> plugins;
@@ -99,6 +101,12 @@ private:
     juce::AudioFormatManager formats;
     std::vector<std::unique_ptr<Track>> tracks;
     juce::AudioBuffer<float> scratch;
+    std::array<juce::AudioBuffer<float>, 4> auxBuffers;
+    std::array<float, 4> auxReturnGain {{ 1.0f, 1.0f, 1.0f, 1.0f }};
+    juce::dsp::Limiter<float> masterLimiter;
+    std::atomic<bool> masterLimiterEnabled { true };
+    std::atomic<float> masterCeilingDb { -1.0f };
+    std::atomic<float> masterPeakDb { -100.0f };
     juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
     InputCaptureCallback inputCaptureCallback;
@@ -115,6 +123,10 @@ private:
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, saveSessionButton{"Save"}, loadSessionButton{"Open"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
+    juce::ComboBox auxBusSelector;
+    juce::Slider auxSendSlider, masterCeilingSlider;
+    juce::Label auxSendLabel, masterMeterLabel;
+    juce::TextButton masterLimiterButton { "LIMITER ON" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
     std::array<std::unique_ptr<juce::TextButton>, 10> pluginEditButtons;
     std::array<std::unique_ptr<juce::TextButton>, 10> pluginBypassButtons;
