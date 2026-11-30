@@ -333,7 +333,27 @@ void ECNativeVocalProcessor::setStateInformation(const void* data, int size)
 {
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, size));
     if (xml && xml->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    {
+        const auto incoming = juce::ValueTree::fromXml(*xml);
+        auto merged = parameters.copyState();
+        // Merge only parameter values that exist in the incoming preset. Newer
+        // controls keep their defaults when loading older EC Audio plug-in states.
+        for (int i = 0; i < incoming.getNumChildren(); ++i)
+        {
+            const auto sourceParameter = incoming.getChild(i);
+            const auto parameterId = sourceParameter.getProperty("id");
+            for (int j = 0; j < merged.getNumChildren(); ++j)
+            {
+                auto destinationParameter = merged.getChild(j);
+                if (destinationParameter.getProperty("id") == parameterId)
+                {
+                    destinationParameter.setProperty("value", sourceParameter.getProperty("value"), nullptr);
+                    break;
+                }
+            }
+        }
+        parameters.replaceState(merged);
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ECNativeVocalProcessor(); }
