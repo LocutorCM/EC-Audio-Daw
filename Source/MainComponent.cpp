@@ -265,16 +265,32 @@ void MainComponent::saveSession()
         auto file = fc.getResult();
         if (file == juce::File()) return;
         if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".eca");
+        const auto mediaFolder = file.getParentDirectory().getChildFile(file.getFileNameWithoutExtension() + "_Media");
+        if (!mediaFolder.createDirectory())
+        {
+            setStatus("SESSION MEDIA FOLDER COULD NOT BE CREATED");
+            return;
+        }
         juce::var root(new juce::DynamicObject());
         auto* rootObject = root.getDynamicObject();
         rootObject->setProperty("format", "EC_AUDIO_SESSION_1");
         rootObject->setProperty("sampleRate", sampleRate);
         juce::Array<juce::var> savedTracks;
+        int mediaIndex = 0;
         for (auto& track : tracks)
         {
+            ++mediaIndex;
+            const auto mediaName = juce::String(mediaIndex).paddedLeft('0', 2) + "_" + track->file.getFileName();
+            const auto mediaCopy = mediaFolder.getChildFile(mediaName);
+            if (!mediaCopy.existsAsFile() && !track->file.copyFileTo(mediaCopy))
+            {
+                setStatus("SESSION MEDIA COPY FAILED · " + track->file.getFileName());
+                return;
+            }
             juce::var item(new juce::DynamicObject());
             auto* object = item.getDynamicObject();
             object->setProperty("file", track->file.getFullPathName());
+            object->setProperty("mediaPath", mediaFolder.getFileName() + "/" + mediaName);
             object->setProperty("gain", track->gain);
             object->setProperty("pan", track->pan);
             object->setProperty("mute", track->mute);
@@ -346,7 +362,12 @@ void MainComponent::loadSession()
             {
                 auto* object = item.getDynamicObject();
                 if (object == nullptr) continue;
-                juce::File audioFile(object->getProperty("file").toString());
+                const auto relativeMedia = object->getProperty("mediaPath").toString();
+                juce::File audioFile = relativeMedia.isNotEmpty()
+                    ? file.getParentDirectory().getChildFile(relativeMedia)
+                    : juce::File(object->getProperty("file").toString());
+                if (!audioFile.existsAsFile())
+                    audioFile = juce::File(object->getProperty("file").toString());
                 if (!audioFile.existsAsFile()) continue;
                 addFile(audioFile);
                 auto& track = *tracks.back();
