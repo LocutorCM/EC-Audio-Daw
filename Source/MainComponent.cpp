@@ -63,7 +63,11 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
-        writer->write (*info.buffer, info.startSample, info.numSamples);
+        const float* recordedChannels[2] {
+            info.buffer->getReadPointer(0, info.startSample),
+            info.buffer->getReadPointer(1, info.startSample)
+        };
+        writer->write(recordedChannels, info.numSamples);
  if(isPlaying)playhead+=info.numSamples;
 }
 void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
