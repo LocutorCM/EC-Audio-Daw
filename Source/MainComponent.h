@@ -12,13 +12,25 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
     {
     public:
         std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
+        std::atomic<bool> monitorEnabled { false };
         void audioDeviceIOCallbackWithContext(const float* const* input, int inputChannels,
-            float* const*, int, int samples, const juce::AudioIODeviceCallbackContext&) override
+            float* const* outputChannelData, int numOutputChannels, int samples, const juce::AudioIODeviceCallbackContext&) override
         {
             auto* active = writer.load(std::memory_order_relaxed);
             if (active == nullptr || inputChannels <= 0 || input == nullptr || input[0] == nullptr) return;
             const float* channels[2] { input[0], inputChannels > 1 && input[1] != nullptr ? input[1] : input[0] };
             active->write(channels, samples);
+            if (monitorEnabled.load(std::memory_order_relaxed) && outputChannelData != nullptr)
+            {
+                const int channelsToMonitor = juce::jmin(2, numOutputChannels);
+                for (int ch = 0; ch < channelsToMonitor; ++ch)
+                    if (outputChannelData[ch] != nullptr)
+                    {
+                        const float* source = input[juce::jmin(ch, inputChannels - 1)];
+                        for (int i = 0; i < samples; ++i)
+                            outputChannelData[ch][i] += source[i] * 0.5f;
+                    }
+            }
         }
         void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
         void audioDeviceStopped() override {}
@@ -73,7 +85,7 @@ private:
     juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
     InputCaptureCallback inputCaptureCallback;
-    juce::TextButton audioSettingsButton { "AUDIO SETUP" };
+    juce::TextButton audioSettingsButton { "AUDIO SETUP" }, inputMonitorButton { "MONITOR OFF" };
     std::unique_ptr<juce::DocumentWindow> audioSettingsWindow;
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
