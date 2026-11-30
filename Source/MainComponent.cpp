@@ -385,13 +385,31 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("EC AUDIO ENGINE  •  STEREO  •  24-BIT WORKFLOW",
                juce::Rectangle<int>(12,H-16,360,12),juce::Justification::centredLeft);
 }
-void MainComponent::resized(){auto h=getLocalBounds().removeFromTop(68);h.removeFromLeft(210);importButton.setBounds(h.removeFromLeft(82).reduced(2,17));addTrackButton.setBounds(h.removeFromLeft(82).reduced(2,17));playButton.setBounds(h.removeFromLeft(39).reduced(2,15));stopButton.setBounds(h.removeFromLeft(39).reduced(2,15));recordButton.setBounds(h.removeFromLeft(39).reduced(2,15));exportButton.setBounds(h.removeFromRight(75).reduced(2,17));tempoLabel.setBounds(h.removeFromRight(245).reduced(4,17));statusLabel.setBounds(h.reduced(8,17));brandLabel.setBounds(24,7,160,24);
- auto inspector=getLocalBounds().withTrimmedTop(68).reduced(9).removeFromRight(246);
- pluginCountLabel.setBounds(inspector.getX()+10,inspector.getY()+33,inspector.getWidth()-20,16);
- scanPluginsButton.setBounds(inspector.getX()+9,inspector.getY()+51,inspector.getWidth()-18,27);
- auto slots=inspector.withTrimmedTop(84).reduced(9,0);
- int slotHeight=juce::jmax(28,slots.getHeight()/10);
- for(int i=0;i<10;++i)pluginSlots[(size_t)i]->setBounds(slots.getX(),slots.getY()+i*slotHeight,slots.getWidth(),juce::jmin(28,slotHeight-2));
+void MainComponent::resized()
+{
+    auto header = getLocalBounds().removeFromTop(76);
+    header.removeFromLeft(215);
+    importButton.setBounds(header.removeFromLeft(82).reduced(2,18));
+    addTrackButton.setBounds(header.removeFromLeft(82).reduced(2,18));
+    playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
+    stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
+    recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
+    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));
+    tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
+    statusLabel.setBounds(header.reduced(8,18));
+    brandLabel.setBounds(28,12,160,25);
+
+    auto content = getLocalBounds().withTrimmedTop(84).reduced(10,0);
+    content.removeFromLeft(205);
+    content.removeFromLeft(10);
+    auto inspector = content.removeFromRight(270);
+    pluginCountLabel.setBounds(inspector.getX()+13,inspector.getY()+112,inspector.getWidth()-26,16);
+    scanPluginsButton.setBounds(inspector.getX()+11,inspector.getY()+132,inspector.getWidth()-22,29);
+    auto slots = inspector.withTrimmedTop(168).reduced(11,0);
+    const int slotHeight = juce::jmax(27,slots.getHeight()/10);
+    for (int i=0;i<10;++i)
+        pluginSlots[(size_t)i]->setBounds(slots.getX(),slots.getY()+i*slotHeight,
+                                          slots.getWidth(),juce::jmin(29,slotHeight-2));
 }
 
 void MainComponent::mouseDown (const juce::MouseEvent& e)
