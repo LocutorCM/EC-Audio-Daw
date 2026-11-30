@@ -16,6 +16,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void scanPlugins();
+    void pluginSlotChanged (int slot, int itemId);
 private:
     struct Track
     {
@@ -39,7 +41,14 @@ private:
     std::vector<std::unique_ptr<Track>> tracks;
     juce::AudioBuffer<float> scratch;
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
-    juce::Label statusLabel, tempoLabel, brandLabel;
+    juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
+    juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
+    std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
+    juce::AudioPluginFormatManager pluginFormats;
+    juce::KnownPluginList knownPlugins;
+    juce::Array<juce::PluginDescription> pluginDescriptions;
+    std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> pluginInstances;
+    juce::CriticalSection pluginLock;
     double sampleRate = 44100.0;
     bool isPlaying = false;
     int selectedTrack = 0;
