@@ -14,9 +14,9 @@ FetchContent_Declare(JUCE
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_gui_app(ECAudio
-    PRODUCT_NAME "EC Audio"
+    PRODUCT_NAME "EC Audio DAW"
     COMPANY_NAME "EC"
-    BUNDLE_ID    com.ec.audio
+    BUNDLE_ID    com.ec.audiodaw
     VERSION      1.0.0
     NEEDS_CURL FALSE
     NEEDS_WEB_BROWSER FALSE
@@ -42,7 +42,7 @@ target_compile_definitions(ECAudio PRIVATE
     JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=1
     JUCE_MODAL_LOOPS_PERMITTED=1
-    JUCE_APPLICATION_NAME_STRING="EC Audio"
+    JUCE_APPLICATION_NAME_STRING="EC Audio DAW"
     JUCE_APPLICATION_VERSION_STRING="1.0.0")
 
 target_link_libraries(ECAudio PRIVATE
