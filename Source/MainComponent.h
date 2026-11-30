@@ -76,7 +76,8 @@ private:
         juce::int64 timelineStartSamples = 0, trimStartSamples = 0, trimEndSamples = 0;
         bool timelineStarted = false;
         std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> plugins;
-        std::array<int, 10> pluginSelection{};
+        // Each track owns its own plugin editor windows.
+            std::array<int, 10> pluginSelection{};
         Track() { pluginSelection.fill(1); }
         float gain = 0.8f, pan = 0.0f;
         bool mute = false, solo = false;
