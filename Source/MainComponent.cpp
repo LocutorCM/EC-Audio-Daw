@@ -9,7 +9,8 @@ void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButt
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
  for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton,&inputMonitorButton}) addAndMakeVisible(b);
- buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));buttonStyle(inputMonitorButton,juce::Colour(0xff315c75));\n inputMonitorButton.onClick=[this]{const bool enabled=!inputCaptureCallback.monitorEnabled.load();inputCaptureCallback.monitorEnabled.store(enabled);inputMonitorButton.setButtonText(enabled?"MONITOR ON":"MONITOR OFF");setStatus(enabled?"INPUT MONITORING ENABLED · USE HEADPHONES":"INPUT MONITORING DISABLED");};
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));buttonStyle(inputMonitorButton,juce::Colour(0xff315c75));
+ inputMonitorButton.onClick=[this]{const bool enabled=!inputCaptureCallback.monitorEnabled.load();inputCaptureCallback.monitorEnabled.store(enabled);inputMonitorButton.setButtonText(enabled?"MONITOR ON":"MONITOR OFF");setStatus(enabled?"INPUT MONITORING ENABLED · USE HEADPHONES":"INPUT MONITORING DISABLED");};
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
  setWantsKeyboardFocus(true);
@@ -34,7 +35,9 @@ MainComponent::MainComponent(){
  importButton.onClick=[this]{importFiles();};addTrackButton.onClick=[this]{importFiles();};playButton.onClick=[this]{if(tracks.empty()){setStatus("Import audio first.");return;}for(auto& t:tracks)t->transport.start();isPlaying=true;setStatus("PLAYING  ·  "+juce::String(tracks.size())+" tracks");};
  stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
  recordButton.onClick=[this]{if(recording)finishRecording();else beginRecording();};
- exportButton.onClick=[this]{exportMix();};\n saveSessionButton.onClick=[this]{saveSession();};\n loadSessionButton.onClick=[this]{loadSession();};
+ exportButton.onClick=[this]{exportMix();};
+ saveSessionButton.onClick=[this]{saveSession();};
+ loadSessionButton.onClick=[this]{loadSession();};
  audioSettingsButton.onClick=[this]{
      if(audioSettingsWindow){audioSettingsWindow->setVisible(true);audioSettingsWindow->toFront(true);return;}
      auto* selector = new juce::AudioDeviceSelectorComponent(getDeviceManager(), 1, 2, 1, 2, false, false, true, false);
@@ -656,7 +659,9 @@ void MainComponent::resized()
     playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));\n    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));\n    inputMonitorButton.setBounds(header.removeFromRight(104).reduced(2,18));
+    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));
+    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));
+    inputMonitorButton.setBounds(header.removeFromRight(104).reduced(2,18));
     tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
     statusLabel.setBounds(header.reduced(8,18));
     brandLabel.setBounds(28,12,160,25);
