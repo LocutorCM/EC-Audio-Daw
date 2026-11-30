@@ -35,9 +35,17 @@ MainComponent::MainComponent(){
  stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
  recordButton.onClick=[this]{if(recording)finishRecording();else beginRecording();};
  exportButton.onClick=[this]{exportMix();};
- setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
+ audioSettingsButton.onClick=[this]{
+     if(audioSettingsWindow){audioSettingsWindow->setVisible(true);audioSettingsWindow->toFront(true);return;}
+     auto* selector = new juce::AudioDeviceSelectorComponent(getDeviceManager(), 1, 2, 1, 2, false, false, true, false);
+     auto window = std::make_unique<juce::DocumentWindow>("EC Audio · Audio Setup", panel, juce::DocumentWindow::closeButton);
+     window->setUsingNativeTitleBar(true);window->setResizable(true,true);window->setContentOwned(selector,true);
+     window->centreWithSize(560,440);window->setVisible(true);audioSettingsWindow=std::move(window);
+ };
+ setAudioChannels(2,2);
+ getDeviceManager().addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);getDeviceManager().removeAudioCallback(&inputCaptureCallback);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);getDeviceManager().removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
@@ -62,12 +70,15 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  float l=automatedGain*(t->pan>0?1.0f-t->pan:1.0f),r=automatedGain*(t->pan<0?1.0f+t->pan:1.0f);
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
- info.buffer->applyGain(info.startSample,info.numSamples,.85f);if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
-        const float* recordedChannels[2] {
-            info.buffer->getReadPointer(0, info.startSample),
-            info.buffer->getReadPointer(1, info.startSample)
-        };
-        writer->write(recordedChannels, info.numSamples);
+ info.buffer->applyGain(info.startSample,info.numSamples,.85f);
+ if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
+ {
+     const float* recordedChannels[2] {
+         info.buffer->getReadPointer(0, info.startSample),
+         info.buffer->getReadPointer(1, info.startSample)
+     };
+     writer->write(recordedChannels, info.numSamples);
+ }
  if(isPlaying)playhead+=info.numSamples;
 }
 void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
@@ -90,7 +101,7 @@ void MainComponent::addFile(const juce::File& f){
 void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
 void MainComponent::beginRecording()
 {
-    auto chooser = std::make_shared<juce::FileChooser>("Record stereo master mix to WAV",
+    auto chooser = std::make_shared<juce::FileChooser>("Record stereo master + microphone input",
         juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Recording.wav"), "*.wav");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
         | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -100,27 +111,49 @@ void MainComponent::beginRecording()
             if (file == juce::File()) return;
             if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".wav");
             auto stream = file.createOutputStream();
-            if (!stream) { setStatus("RECORD ERROR · Cannot create file"); return; }
+            if (!stream) { setStatus("RECORD ERROR · Cannot create master WAV"); return; }
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::AudioFormatWriter> writer(
                 wav.createWriterFor(stream.release(), sampleRate, 2, 24, {}, 0));
             if (!writer) { setStatus("RECORD ERROR · WAV writer unavailable"); return; }
+
             recordingThread.startThread();
             recordingWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
                 writer.release(), recordingThread, 32768);
+            activeVocalRecordingFile = file.getSiblingFile(file.getFileNameWithoutExtension() + " - VOCAL.wav");
+            auto vocalStream = activeVocalRecordingFile.createOutputStream();
+            if (vocalStream)
+            {
+                std::unique_ptr<juce::AudioFormatWriter> vocalWriter(
+                    wav.createWriterFor(vocalStream.release(), sampleRate, 2, 24, {}, 0));
+                if (vocalWriter)
+                {
+                    inputRecordingWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
+                        vocalWriter.release(), recordingThread, 32768);
+                    inputCaptureCallback.writer.store(inputRecordingWriter.get(), std::memory_order_release);
+                }
+            }
             activeRecordingWriter.store(recordingWriter.get(), std::memory_order_release);
             recording = true;
             recordButton.setButtonText("■ REC");
-            setStatus("RECORDING MASTER + INPUT · " + file.getFileName());
+            setStatus("RECORDING · MASTER MIX + DRY INPUT TAKE");
         });
 }
 void MainComponent::finishRecording()
 {
     activeRecordingWriter.store(nullptr, std::memory_order_release);
+    inputCaptureCallback.writer.store(nullptr, std::memory_order_release);
     recording = false;
     recordingWriter.reset();
+    inputRecordingWriter.reset();
     recordButton.setButtonText("●");
-    setStatus("RECORDING SAVED · WAV");
+    if (activeVocalRecordingFile.existsAsFile() && activeVocalRecordingFile.getSize() > 44)
+    {
+        addFile(activeVocalRecordingFile);
+        setStatus("VOCAL TAKE ADDED TO SESSION · " + activeVocalRecordingFile.getFileName());
+    }
+    else
+        setStatus("MASTER MIX SAVED · NO INPUT SIGNAL RECORDED");
 }
 void MainComponent::exportMix(){
  if(tracks.empty()){setStatus("Nothing to export.");return;}
@@ -486,8 +519,12 @@ void MainComponent::resized()
     auto slots = inspector.withTrimmedTop(168).reduced(11,0);
     const int slotHeight = juce::jmax(27,slots.getHeight()/10);
     for (int i=0;i<10;++i)
-        pluginSlots[(size_t)i]->setBounds(slots.getX(),slots.getY()+i*slotHeight,
-                                          slots.getWidth(),juce::jmin(29,slotHeight-2));
+    {
+        auto row = juce::Rectangle<int>(slots.getX(), slots.getY()+i*slotHeight,
+                                        slots.getWidth(), juce::jmin(29,slotHeight-2));
+        pluginSlots[(size_t)i]->setBounds(row.removeFromLeft(row.getWidth()-48));
+        pluginEditButtons[(size_t)i]->setBounds(row.reduced(2,0));
+    }
 }
 
 void MainComponent::mouseDown (const juce::MouseEvent& e)
