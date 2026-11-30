@@ -8,8 +8,8 @@ void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButt
 }
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
- for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton}) addAndMakeVisible(b);
- buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));
+ for(auto* b:{&importButton,&addTrackButton,&saveSessionButton,&loadSessionButton,&playButton,&stopButton,&recordButton,&exportButton,&audioSettingsButton,&inputMonitorButton}) addAndMakeVisible(b);
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(saveSessionButton,panel2);buttonStyle(loadSessionButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));buttonStyle(audioSettingsButton,juce::Colour(0xff315c75));buttonStyle(inputMonitorButton,juce::Colour(0xff315c75));\n inputMonitorButton.onClick=[this]{const bool enabled=!inputCaptureCallback.monitorEnabled.load();inputCaptureCallback.monitorEnabled.store(enabled);inputMonitorButton.setButtonText(enabled?"MONITOR ON":"MONITOR OFF");setStatus(enabled?"INPUT MONITORING ENABLED · USE HEADPHONES":"INPUT MONITORING DISABLED");};
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
  setWantsKeyboardFocus(true);
@@ -656,7 +656,7 @@ void MainComponent::resized()
     playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
     recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));\n    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));
+    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));\n    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));\n    inputMonitorButton.setBounds(header.removeFromRight(104).reduced(2,18));
     tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
     statusLabel.setBounds(header.reduced(8,18));
     brandLabel.setBounds(28,12,160,25);
