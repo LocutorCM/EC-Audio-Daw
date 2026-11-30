@@ -8,7 +8,7 @@ public:
     {
         setSize(390,270);
         title.setText(processor.getName(),juce::dontSendNotification);
-        title.setFont(juce::Font(21.0f,juce::Font::bold));
+        title.setFont(juce::Font(juce::FontOptions(21.0f).withStyle("Bold")));
         title.setColour(juce::Label::textColourId,juce::Colour(0xffeaf5ff));
         addAndMakeVisible(title);
         const juce::String names[]{"Amount","Tone","Mix"};
@@ -73,7 +73,7 @@ void ECNativeVocalProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce:
     juce::AudioBuffer<float> dry;dry.makeCopyOf(buffer);
     const juce::String name=JucePlugin_Name;
     if(name.containsIgnoreCase("Equalizer")){
-        *eqFilter.state=juce::dsp::IIR::Coefficients<float>::makeHighPass(currentRate,juce::jlimit(20.0f,18000.0f,tone));
+        eqFilter.state = juce::dsp::IIR::Coefficients<float>::makeHighPass(currentRate,juce::jlimit(20.0f,18000.0f,tone));
         juce::dsp::AudioBlock<float> block(buffer);juce::dsp::ProcessContextReplacing<float> ctx(block);eqFilter.process(ctx);
     }else if(name.containsIgnoreCase("Compressor")||name.containsIgnoreCase("De-Esser")){
         compressor.setThreshold(name.containsIgnoreCase("De-Esser")?-28.0f+amount*12.0f:-36.0f+amount*30.0f);
