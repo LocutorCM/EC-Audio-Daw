@@ -389,7 +389,7 @@ private:
 class ECApplication : public JUCEApplication
 {
 public:
-    const String getApplicationName() override    { return "EC Audio"; }
+    const String getApplicationName() override    { return "EC Audio DAW"; }
     const String getApplicationVersion() override { return "1.0.0"; }
     bool moreThanOneInstanceAllowed() override    { return false; }
 
