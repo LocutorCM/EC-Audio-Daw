@@ -957,11 +957,12 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
             track.trimEndSamples=track.trimStartSamples+length;
         }
         else if (timelineDragMode==2 || timelineDragMode==3)
+        {
             const double sourceRate = track.source ? track.source->getAudioFormatReader()->sampleRate : sampleRate;
             const auto sourceDelta = (juce::int64)(delta * sourceRate / juce::jmax(1.0, sampleRate));
             if (timelineDragMode==2)
                 track.trimStartSamples = juce::jlimit((juce::int64)0, track.trimEndSamples-1, timelineDragOriginal+sourceDelta);
-            else
+            else if (track.source)
                 track.trimEndSamples = juce::jlimit(track.trimStartSamples+1, (juce::int64)track.source->getAudioFormatReader()->lengthInSamples, timelineDragOriginal+sourceDelta);
         }
         track.timelineStarted=false; track.transport.stop();
