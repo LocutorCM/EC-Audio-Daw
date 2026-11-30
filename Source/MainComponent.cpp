@@ -66,7 +66,7 @@ MainComponent::MainComponent(){
      window->centreWithSize(560,440);window->setVisible(true);audioSettingsWindow=std::move(window);
  };
  setAudioChannels(2,2);
- deviceManager.addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
+ deviceManager.addAudioCallback(&inputCaptureCallback);setSize(1600,980);refreshPluginSlotsForSelectedTrack();startTimerHz(24);grabKeyboardFocus();
 }
 MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);for(auto& writer:inputCaptureCallback.channelWriters)writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();for(auto& writer:channelRecordingWriters)writer.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
@@ -282,10 +282,17 @@ void MainComponent::saveSession()
             ++mediaIndex;
             const auto mediaName = juce::String(mediaIndex).paddedLeft('0', 2) + "_" + track->file.getFileName();
             const auto mediaCopy = mediaFolder.getChildFile(mediaName);
-            if (!mediaCopy.existsAsFile() && !track->file.copyFileTo(mediaCopy))
+            const bool mediaChanged = !mediaCopy.existsAsFile()
+                || mediaCopy.getSize() != track->file.getSize()
+                || mediaCopy.getLastModificationTime() != track->file.getLastModificationTime();
+            if (mediaChanged)
             {
-                setStatus("SESSION MEDIA COPY FAILED · " + track->file.getFileName());
-                return;
+                if (mediaCopy.existsAsFile()) mediaCopy.deleteFile();
+                if (!track->file.copyFileTo(mediaCopy))
+                {
+                    setStatus("SESSION MEDIA COPY FAILED · " + track->file.getFileName());
+                    return;
+                }
             }
             juce::var item(new juce::DynamicObject());
             auto* object = item.getDynamicObject();
