@@ -21,7 +21,6 @@ class MainComponent final : public juce::AudioAppComponent, private juce::Timer
         void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
         void audioDeviceStopped() override {}
     };
-{
 public:
     MainComponent();
     ~MainComponent() override;
@@ -71,6 +70,7 @@ private:
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
     InputCaptureCallback inputCaptureCallback;
     juce::TextButton audioSettingsButton { "AUDIO SETUP" };
+    std::unique_ptr<juce::DocumentWindow> audioSettingsWindow;
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recordingWriter;
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> activeRecordingWriter { nullptr };
     bool recording = false;
