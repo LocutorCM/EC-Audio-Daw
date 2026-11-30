@@ -41,7 +41,7 @@ MainComponent::MainComponent(){
  loadSessionButton.onClick=[this]{loadSession();};
  audioSettingsButton.onClick=[this]{
      if(audioSettingsWindow){audioSettingsWindow->setVisible(true);audioSettingsWindow->toFront(true);return;}
-     auto* selector = new juce::AudioDeviceSelectorComponent(deviceManager, 1, 2, 1, 2, false, false, true, false);
+     auto* selector = new juce::AudioDeviceSelectorComponent(deviceManager, 1, 8, 1, 2, false, false, true, false);
      auto window = std::make_unique<juce::DocumentWindow>("EC Audio · Audio Setup", panel, juce::DocumentWindow::closeButton);
      window->setUsingNativeTitleBar(true);window->setResizable(true,true);window->setContentOwned(selector,true);
      window->centreWithSize(560,440);window->setVisible(true);audioSettingsWindow=std::move(window);
