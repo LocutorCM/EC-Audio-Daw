@@ -64,6 +64,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void removeSelectedTrack();
     void refreshPluginSlotsForSelectedTrack();
+    void refreshTrackAuxControls();
 private:
     struct Track
     {
