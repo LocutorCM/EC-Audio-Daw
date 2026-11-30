@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
 
 class ECNativeVocalProcessor final : public juce::AudioProcessor
 {
@@ -24,11 +25,16 @@ public:
     void setStateInformation(const void*, int) override;
     juce::AudioProcessorValueTreeState parameters;
 private:
+    using IIRProcessor = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
+                                                        juce::dsp::IIR::Coefficients<float>>;
     juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
-    juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>, juce::dsp::IIR::Coefficients<float>> eqFilter;
+    IIRProcessor eqLowCut, eqLowShelf, eqMidPeak, eqHighShelf, eqHighCut;
     juce::dsp::Compressor<float> compressor;
     juce::dsp::Reverb reverb;
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delay { 192000 };
+    juce::AudioBuffer<float> dryBuffer;
+    std::array<float, 2> deEsserEnvelope {};
+    std::array<float, 2> deEsserLowpass {};
     double currentRate = 44100.0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ECNativeVocalProcessor)
 };
