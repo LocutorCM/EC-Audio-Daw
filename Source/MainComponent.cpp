@@ -25,6 +25,25 @@ MainComponent::MainComponent(){
      pluginSlots[(size_t)i]->addItem("Empty insert",1);
      pluginSlots[(size_t)i]->setSelectedId(1,juce::dontSendNotification);
      pluginSlots[(size_t)i]->onChange=[this,i]{pluginSlotChanged(i,pluginSlots[(size_t)i]->getSelectedId());};
+     pluginBypassButtons[(size_t)i]=std::make_unique<juce::TextButton>("ON");
+     addAndMakeVisible(*pluginBypassButtons[(size_t)i]);
+     buttonStyle(*pluginBypassButtons[(size_t)i],juce::Colour(0xff236b61));
+     pluginBypassButtons[(size_t)i]->setClickingTogglesState(true);
+     pluginBypassButtons[(size_t)i]->onClick=[this,i]{
+         if (!juce::isPositiveAndBelow(selectedTrack,(int)tracks.size())) return;
+         auto& bypassed=tracks[(size_t)selectedTrack]->pluginBypassed[(size_t)i];
+         bypassed.store(pluginBypassButtons[(size_t)i]->getToggleState(),std::memory_order_relaxed);
+         pluginBypassButtons[(size_t)i]->setButtonText(bypassed.load()?"BYP":"ON");
+         setStatus(bypassed.load()?"INSERT "+juce::String(i+1)+" BYPASSED":"INSERT "+juce::String(i+1)+" ACTIVE");
+     };
+     pluginUpButtons[(size_t)i]=std::make_unique<juce::TextButton>("↑");
+     addAndMakeVisible(*pluginUpButtons[(size_t)i]);
+     buttonStyle(*pluginUpButtons[(size_t)i],juce::Colour(0xff34465b));
+     pluginUpButtons[(size_t)i]->onClick=[this,i]{movePluginSlot(i,-1);};
+     pluginDownButtons[(size_t)i]=std::make_unique<juce::TextButton>("↓");
+     addAndMakeVisible(*pluginDownButtons[(size_t)i]);
+     buttonStyle(*pluginDownButtons[(size_t)i],juce::Colour(0xff34465b));
+     pluginDownButtons[(size_t)i]->onClick=[this,i]{movePluginSlot(i,1);};
      pluginEditButtons[(size_t)i]=std::make_unique<juce::TextButton>("EDIT");
      addAndMakeVisible(*pluginEditButtons[(size_t)i]);
      buttonStyle(*pluginEditButtons[(size_t)i],juce::Colour(0xff315c75));
@@ -70,7 +89,7 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  scratch.clear();
  const int trackSamples = (int)juce::jmin((juce::int64)info.numSamples, t->timelineStartSamples + clipLength - playhead);
  t->transport.getNextAudioBlock({&scratch,0,trackSamples});
- { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(auto& plugin:t->plugins) if(plugin) plugin->processBlock(scratch,midi); }
+ { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(size_t slot=0;slot<t->plugins.size();++slot) if(t->plugins[slot] && !t->pluginBypassed[slot].load(std::memory_order_relaxed)) t->plugins[slot]->processBlock(scratch,midi); }
  float automatedGain = t->gain;
  if (!t->gainAutomation.empty())
  {
@@ -273,8 +292,9 @@ void MainComponent::saveSession()
             }
             object->setProperty("automation", juce::var(automation));
             juce::Array<juce::var> inserts;
-            for (auto& plugin : track->plugins)
+            for (size_t slot = 0; slot < track->plugins.size(); ++slot)
             {
+                auto& plugin = track->plugins[slot];
                 juce::var insert(new juce::DynamicObject());
                 auto* insertObject = insert.getDynamicObject();
                 juce::String encoded;
@@ -286,6 +306,7 @@ void MainComponent::saveSession()
                     insertObject->setProperty("name", plugin->getName());
                 }
                 insertObject->setProperty("state", encoded);
+                insertObject->setProperty("bypassed", track->pluginBypassed[slot].load(std::memory_order_relaxed));
                 inserts.add(insert);
             }
             object->setProperty("inserts", juce::var(inserts));
@@ -365,6 +386,7 @@ void MainComponent::loadSession()
                         state.fromBase64Encoding(insert->getProperty("state").toString());
                         if (state.getSize() > 0) instance->setStateInformation(state.getData(), (int)state.getSize());
                         track.plugins[(size_t)slot] = std::move(instance);
+                        track.pluginBypassed[(size_t)slot].store((bool)insert->getProperty("bypassed"),std::memory_order_relaxed);
                         track.pluginSelection[(size_t)slot] = descriptionIndex + 2;
                     }
                 }
@@ -427,6 +449,7 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
     if (itemId <= 1)
     {
         track.plugins[(size_t)slot].reset();
+        track.pluginBypassed[(size_t)slot].store(false,std::memory_order_relaxed);
         track.pluginSelection[(size_t)slot] = 1;
         setStatus("TRACK INSERT " + juce::String(slot + 1) + " CLEARED");
         return;
@@ -443,6 +466,7 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
     instance->enableAllBuses();
     instance->prepareToPlay(sampleRate, 512);
     track.plugins[(size_t)slot] = std::move(instance);
+    track.pluginBypassed[(size_t)slot].store(false,std::memory_order_relaxed);
     track.pluginSelection[(size_t)slot] = itemId;
     setStatus("TRACK INSERT LOADED · " + pluginDescriptions.getReference(index).name);
 }
@@ -746,8 +770,11 @@ void MainComponent::resized()
     {
         auto row = juce::Rectangle<int>(slots.getX(), slots.getY()+i*slotHeight,
                                         slots.getWidth(), juce::jmin(29,slotHeight-2));
-        pluginSlots[(size_t)i]->setBounds(row.removeFromLeft(row.getWidth()-48));
-        pluginEditButtons[(size_t)i]->setBounds(row.reduced(2,0));
+        pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(39).reduced(1,0));
+        pluginDownButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
+        pluginUpButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
+        pluginBypassButtons[(size_t)i]->setBounds(row.removeFromRight(37).reduced(1,0));
+        pluginSlots[(size_t)i]->setBounds(row.reduced(1,0));
     }
 }
 
@@ -926,6 +953,28 @@ void MainComponent::openPluginEditor(int slot)
     setStatus("PLUGIN EDITOR OPEN · " + track.name + " · INSERT " + juce::String(slot + 1));
 }
 
+
+void MainComponent::movePluginSlot(int slot, int direction)
+{
+    if (!juce::isPositiveAndBelow(slot, 10) || !juce::isPositiveAndBelow(selectedTrack,(int)tracks.size()))
+        return;
+    const int target = slot + (direction < 0 ? -1 : 1);
+    if (!juce::isPositiveAndBelow(target, 10)) return;
+    const juce::ScopedLock lock(pluginLock);
+    auto& track = *tracks[(size_t)selectedTrack];
+    if (!track.plugins[(size_t)slot]) return;
+    if (track.plugins[(size_t)target]) return;
+    std::swap(track.plugins[(size_t)slot],track.plugins[(size_t)target]);
+    std::swap(track.pluginWindows[(size_t)slot],track.pluginWindows[(size_t)target]);
+    std::swap(track.pluginSelection[(size_t)slot],track.pluginSelection[(size_t)target]);
+    const bool sourceBypass=track.pluginBypassed[(size_t)slot].load(std::memory_order_relaxed);
+    const bool targetBypass=track.pluginBypassed[(size_t)target].load(std::memory_order_relaxed);
+    track.pluginBypassed[(size_t)slot].store(targetBypass,std::memory_order_relaxed);
+    track.pluginBypassed[(size_t)target].store(sourceBypass,std::memory_order_relaxed);
+    refreshPluginSlotsForSelectedTrack();
+    setStatus("PLUGIN INSERT MOVED · "+juce::String(slot+1)+" → "+juce::String(target+1));
+}
+
 void MainComponent::removeSelectedTrack()
 {
     if (!juce::isPositiveAndBelow(selectedTrack, (int) tracks.size()))
@@ -988,6 +1037,14 @@ void MainComponent::refreshPluginSlotsForSelectedTrack()
         const int selection = juce::isPositiveAndBelow(selectedTrack, (int)tracks.size())
             ? tracks[(size_t)selectedTrack]->pluginSelection[(size_t)i] : 1;
         pluginSlots[(size_t)i]->setSelectedId(selection, juce::dontSendNotification);
+        const bool bypassed = juce::isPositiveAndBelow(selectedTrack,(int)tracks.size())
+            && tracks[(size_t)selectedTrack]->pluginBypassed[(size_t)i].load(std::memory_order_relaxed);
+        pluginBypassButtons[(size_t)i]->setToggleState(bypassed,juce::dontSendNotification);
+        pluginBypassButtons[(size_t)i]->setButtonText(bypassed?"BYP":"ON");
+        pluginBypassButtons[(size_t)i]->setEnabled(selection>1);
+        pluginEditButtons[(size_t)i]->setEnabled(selection>1);
+        pluginUpButtons[(size_t)i]->setEnabled(selection>1 && i>0);
+        pluginDownButtons[(size_t)i]->setEnabled(selection>1 && i<9);
     }
     repaint(inspectorArea);
 }
