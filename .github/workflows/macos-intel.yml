@@ -1,4 +1,4 @@
-name: macOS Intel and Apple Silicon builds
+name: macOS Intel build
 concurrency:
   group: macos-build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,39 +21,3 @@ jobs:
             runner: macos-26-intel
             architecture: x86_64
             deployment_target: "10.15"
-          - name: Apple-Silicon
-            runner: macos-26
-            architecture: arm64
-            deployment_target: "11.0"
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install CMake
-        run: brew install cmake
-      - name: Configure ${{ matrix.architecture }}
-        run: >-
-          cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.architecture }}
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ matrix.deployment_target }}
-      - name: Build standalone and native effects
-        run: cmake --build build --config Release --parallel 2
-      - name: Upload EC Audio Daw and native plugin bundles
-        uses: actions/upload-artifact@v4
-        with:
-          name: EC-Audio-Daw-macOS-${{ matrix.name }}
-          path: |
-            build/EC_Audio_Daw_artefacts/Release/EC Audio Daw.app
-            build/EC_Equalizer_artefacts/Release/AU/*.component
-            build/EC_Equalizer_artefacts/Release/VST3/*.vst3
-            build/EC_Compressor_artefacts/Release/AU/*.component
-            build/EC_Compressor_artefacts/Release/VST3/*.vst3
-            build/EC_DeEsser_artefacts/Release/AU/*.component
-            build/EC_DeEsser_artefacts/Release/VST3/*.vst3
-            build/EC_Saturator_artefacts/Release/AU/*.component
-            build/EC_Saturator_artefacts/Release/VST3/*.vst3
-            build/EC_Reverb_artefacts/Release/AU/*.component
-            build/EC_Reverb_artefacts/Release/VST3/*.vst3
-            build/EC_Delay_artefacts/Release/AU/*.component
-            build/EC_Delay_artefacts/Release/VST3/*.vst3
-          if-no-files-found: error
