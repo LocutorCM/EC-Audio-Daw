@@ -53,7 +53,22 @@ void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
  if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false);
- for(auto& t:tracks){if(!t->source||t->mute||(solo&&!t->solo))continue;scratch.clear();t->transport.getNextAudioBlock({&scratch,0,info.numSamples});
+ for(auto& t:tracks){
+ if(!t->source||t->mute||(solo&&!t->solo))continue;
+ const auto clipLength = juce::jmax((juce::int64)1, t->trimEndSamples - t->trimStartSamples);
+ if (playhead < t->timelineStartSamples || playhead >= t->timelineStartSamples + clipLength) {
+     if (t->timelineStarted) { t->transport.stop(); t->timelineStarted = false; }
+     continue;
+ }
+ if (!t->timelineStarted) {
+     const double sourceRate = t->source->getAudioFormatReader()->sampleRate;
+     t->transport.setPosition((double)t->trimStartSamples / juce::jmax(1.0, sourceRate));
+     t->transport.start();
+     t->timelineStarted = true;
+ }
+ scratch.clear();
+ const int trackSamples = (int)juce::jmin((juce::int64)info.numSamples, t->timelineStartSamples + clipLength - playhead);
+ t->transport.getNextAudioBlock({&scratch,0,trackSamples});
  { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(auto& plugin:t->plugins) if(plugin) plugin->processBlock(scratch,midi); }
  float automatedGain = t->gain;
  if (!t->gainAutomation.empty())
@@ -71,8 +86,8 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
      }
  }
  float l=automatedGain*(t->pan>0?1.0f-t->pan:1.0f),r=automatedGain*(t->pan<0?1.0f+t->pan:1.0f);
- if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
- if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
+ if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,trackSamples,l);
+ if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,trackSamples,r);}
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);
  if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
  {
@@ -98,10 +113,11 @@ void MainComponent::addFile(const juce::File& f){
  for(int i=0;i<bins;++i){auto a=(juce::int64)((double)length*i/bins),z=(juce::int64)((double)length*(i+1)/bins);float peak=0;
   for(auto s=a;s<z;s+=juce::jmax((juce::int64)1,(z-a)/48)){if(reader->read(&one,0,1,s,true,false))for(int ch=0;ch<one.getNumChannels();++ch)peak=juce::jmax(peak,std::abs(one.getSample(ch,0)));}
   t->peaks[(size_t)i]=peak;}
+ t->trimEndSamples = length;
  t->source=std::make_unique<juce::AudioFormatReaderSource>(reader.release(),true);t->transport.setSource(t->source.get(),0,nullptr,rate);t->transport.prepareToPlay(512,sampleRate);
  tracks.push_back(std::move(t));selectedTrack=(int)tracks.size()-1;refreshPluginSlotsForSelectedTrack();setStatus("IMPORTED  ·  "+f.getFileName());repaint();
 }
-void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
+void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);t->timelineStarted=false;}isPlaying=false;playhead=0;repaint();}
 void MainComponent::beginRecording()
 {
     auto chooser = std::make_shared<juce::FileChooser>("Record stereo master + microphone input",
@@ -209,6 +225,9 @@ void MainComponent::saveSession()
             object->setProperty("pan", track->pan);
             object->setProperty("mute", track->mute);
             object->setProperty("solo", track->solo);
+            object->setProperty("timelineStart", (juce::int64)track->timelineStartSamples);
+            object->setProperty("trimStart", (juce::int64)track->trimStartSamples);
+            object->setProperty("trimEnd", (juce::int64)track->trimEndSamples);
             juce::Array<juce::var> automation;
             for (const auto& point : track->gainAutomation)
             {
@@ -279,6 +298,9 @@ void MainComponent::loadSession()
                 track.pan = (float)object->getProperty("pan");
                 track.mute = (bool)object->getProperty("mute");
                 track.solo = (bool)object->getProperty("solo");
+                track.timelineStartSamples = juce::jmax((juce::int64)0, (juce::int64)object->getProperty("timelineStart"));
+                track.trimStartSamples = juce::jmax((juce::int64)0, (juce::int64)object->getProperty("trimStart"));
+                track.trimEndSamples = juce::jlimit(track.trimStartSamples + 1, track.trimEndSamples, (juce::int64)object->getProperty("trimEnd"));
                 auto automation = object->getProperty("automation");
                 if (auto* points = automation.getArray())
                     for (const auto& point : *points)
@@ -393,9 +415,17 @@ void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  auto& t=*tracks[(size_t)i];g.setColour(i%2?juce::Colour(0xff121a25):juce::Colour(0xff151d29));g.fillRect(a);g.setColour(line);g.drawHorizontalLine(a.getBottom(),(float)a.getX(),(float)a.getRight());
  auto head=a.removeFromLeft(132);g.setColour(t.colour);g.fillRect(head.getX(),head.getY(),3,head.getHeight());g.setColour(juce::Colours::white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));g.drawText(t.name.substring(0,18),head.reduced(9,5).removeFromTop(22),juce::Justification::centredLeft);
  g.setFont(9);g.setColour(t.mute?amber:muted);g.drawText(t.mute?"MUTE":"M", juce::Rectangle<int>(head.getX()+10, head.getBottom()-20, 30, 14), juce::Justification::centredLeft);g.setColour(t.solo?cyan:muted);g.drawText(t.solo?"SOLO":"S", juce::Rectangle<int>(head.getX()+49, head.getBottom()-20, 35, 14), juce::Justification::centredLeft);
- auto clip=a.reduced(5,8);g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
+ auto clip=a.reduced(5,8);
+  const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, clip.getWidth());
+  const int clipStartX = clip.getX() + (int)(t.timelineStartSamples / samplesPerPixel);
+  const int clipEndX = clipStartX + (int)((t.trimEndSamples - t.trimStartSamples) / samplesPerPixel);
+  clip = juce::Rectangle<int>(clipStartX, clip.getY(), juce::jmax(12, clipEndX - clipStartX), clip.getHeight()).getIntersection(a);
+  g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
  if(!t.peaks.empty()){int mid=clip.getCentreY();float scale=clip.getHeight()*.44f;for(int x=clip.getX()+2;x<clip.getRight()-2;++x){auto k=(size_t)juce::jlimit(0,(int)t.peaks.size()-1,(int)((double)(x-clip.getX())/juce::jmax(1,clip.getWidth())*t.peaks.size()));float h=juce::jmax(1.0f,t.peaks[k]*scale);g.drawVerticalLine(x,mid-h,mid+h);}}
  g.setColour(t.colour.withAlpha(.8f));g.drawRoundedRectangle(clip.toFloat(),3,1);
+  g.setColour(juce::Colours::white.withAlpha(.8f));
+  g.fillRect(clip.getX(), clip.getY(), 3, clip.getHeight());
+  g.fillRect(clip.getRight()-3, clip.getY(), 3, clip.getHeight());
  for (const auto& point : t.gainAutomation)
  {
      const int px = clip.getX() + (int)((double)point.first/(sampleRate*16.0)*clip.getWidth());
@@ -707,6 +737,18 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             return;
         }
         const int localX = p.x - timelineArea.getX();
+        if (localX >= 148)
+        {
+            auto& track = *tracks[(size_t)index];
+            const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
+            const int clipLeft = timelineArea.getX()+148+(int)(track.timelineStartSamples/samplesPerPixel);
+            const int clipRight = clipLeft+(int)((track.trimEndSamples-track.trimStartSamples)/samplesPerPixel);
+            if (std::abs(p.x-clipLeft) <= 9) { timelineDragMode=2; timelineDragOriginal=track.trimStartSamples; }
+            else if (std::abs(p.x-clipRight) <= 9) { timelineDragMode=3; timelineDragOriginal=track.trimEndSamples; }
+            else { timelineDragMode=1; timelineDragOriginal=track.timelineStartSamples; }
+            timelineDragTrack=index; timelineDragStartX=p.x;
+            setStatus(timelineDragMode==1 ? "MOVE CLIP · DRAG" : "TRIM CLIP EDGE · DRAG");
+        }
         if (localX < 132 && p.y >= lanes.getY())
         {
             if (localX < 48) tracks[(size_t) index]->mute = ! tracks[(size_t) index]->mute;
@@ -733,6 +775,21 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
 
 void MainComponent::mouseDrag (const juce::MouseEvent& e)
 {
+    if (timelineDragTrack >= 0 && timelineDragTrack < (int)tracks.size())
+    {
+        auto& track = *tracks[(size_t)timelineDragTrack];
+        const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
+        const auto delta = (juce::int64)((e.x-timelineDragStartX)*samplesPerPixel);
+        if (timelineDragMode==1)
+            track.timelineStartSamples = juce::jmax((juce::int64)0, timelineDragOriginal+delta);
+        else if (timelineDragMode==2)
+            track.trimStartSamples = juce::jlimit((juce::int64)0, track.trimEndSamples-1, timelineDragOriginal+delta);
+        else if (timelineDragMode==3)
+            track.trimEndSamples = juce::jlimit(track.trimStartSamples+1, (juce::int64)track.source->getAudioFormatReader()->lengthInSamples, timelineDragOriginal+delta);
+        track.timelineStarted=false; track.transport.stop();
+        repaint(timelineArea);
+        return;
+    }
     if (draggingMixerTrack < 0 || draggingMixerTrack >= (int) tracks.size())
         return;
     auto m = mixerArea.reduced (7).withTrimmedTop (30);
@@ -752,6 +809,8 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
 void MainComponent::mouseUp (const juce::MouseEvent&)
 {
     draggingMixerTrack = -1;
+    timelineDragTrack = -1;
+    timelineDragMode = 0;
 }
 
 void MainComponent::openPluginEditor(int slot)
