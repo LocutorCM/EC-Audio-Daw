@@ -19,6 +19,9 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void scanPlugins();
     void pluginSlotChanged (int slot, int itemId);
+    void openPluginEditor (int slot);
+    bool keyPressed (const juce::KeyPress&) override;
+    void removeSelectedTrack();
 private:
     struct Track
     {
@@ -52,6 +55,8 @@ private:
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginEditButtons;
+    std::array<std::unique_ptr<juce::DocumentWindow>, 10> pluginWindows;
     juce::AudioPluginFormatManager pluginFormats;
     juce::KnownPluginList knownPlugins;
     juce::Array<juce::PluginDescription> pluginDescriptions;
