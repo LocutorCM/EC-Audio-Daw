@@ -13,6 +13,9 @@ public:
     void releaseResources() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 private:
     struct Track
     {
@@ -40,6 +43,7 @@ private:
     double sampleRate = 44100.0;
     bool isPlaying = false;
     int selectedTrack = 0;
+    int draggingMixerTrack = -1;
     juce::int64 playhead = 0;
     juce::Rectangle<int> timelineArea, mixerArea, libraryArea, inspectorArea;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
