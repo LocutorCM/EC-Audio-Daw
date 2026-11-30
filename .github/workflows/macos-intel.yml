@@ -1,0 +1,24 @@
+name: macOS Intel build
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-intel:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CMake
+        run: brew install cmake
+      - name: Configure x86_64
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: EC-Audio-Daw-macOS-Intel
+          path: build/EC_Audio_Daw_artefacts/Release/EC Audio Daw.app

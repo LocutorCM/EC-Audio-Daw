@@ -1,54 +1,36 @@
 cmake_minimum_required(VERSION 3.22)
+project(ECAudioDaw VERSION 0.1.0 LANGUAGES CXX)
 
-# --- macOS: binario universal (Intel + Apple Silicon) y la versión más baja que soporta Xcode moderno
-set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING "Arquitecturas" FORCE)
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "macOS mínimo" FORCE)
-
-project(ECAudio VERSION 1.0.0)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 include(FetchContent)
 FetchContent_Declare(JUCE
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG        7.0.12
-    GIT_SHALLOW    ON)
+  GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+  GIT_TAG 8.0.6
+  GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
 
-juce_add_gui_app(ECAudio
-    PRODUCT_NAME "EC Audio DAW"
-    COMPANY_NAME "EC"
-    BUNDLE_ID    com.ec.audiodaw
-    VERSION      1.0.0
-    NEEDS_CURL FALSE
-    NEEDS_WEB_BROWSER FALSE
-    MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "EC Audio necesita el micrófono para grabar y monitorear tu voz."
-    HARDENED_RUNTIME_ENABLED TRUE
-    HARDENED_RUNTIME_OPTIONS com.apple.security.device.audio-input com.apple.security.cs.disable-library-validation)
+juce_add_gui_app(EC_Audio_Daw
+  PRODUCT_NAME "EC Audio Daw"
+  COMPANY_NAME "EC Audio"
+  BUNDLE_ID "com.ecaudio.daw")
 
-juce_generate_juce_header(ECAudio)
+target_sources(EC_Audio_Daw PRIVATE
+  Source/Main.cpp
+  Source/MainComponent.cpp
+  Source/MainComponent.h)
 
-target_sources(ECAudio PRIVATE
-    Source/Main.cpp
-    Source/Engine.cpp
-    Source/Engine.h
-    Source/Theme.h
-    Source/UI.h)
+target_compile_definitions(EC_Audio_Daw PRIVATE
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:EC_Audio_Daw,JUCE_PRODUCT_NAME>"
+  JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:EC_Audio_Daw,JUCE_VERSION>")
 
-target_compile_features(ECAudio PRIVATE cxx_std_17)
-
-target_compile_definitions(ECAudio PRIVATE
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_PLUGINHOST_VST3=1
-    JUCE_PLUGINHOST_AU=1
-    JUCE_MODAL_LOOPS_PERMITTED=1
-    JUCE_APPLICATION_NAME_STRING="EC Audio DAW"
-    JUCE_APPLICATION_VERSION_STRING="1.0.0")
-
-target_link_libraries(ECAudio PRIVATE
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    juce::juce_dsp
-    PUBLIC
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags)
+target_link_libraries(EC_Audio_Daw PRIVATE
+  juce::juce_audio_utils
+  juce::juce_gui_extra
+  juce::juce_recommended_config_flags
+  juce::juce_recommended_lto_flags
+  juce::juce_recommended_warning_flags)
