@@ -41,7 +41,7 @@ MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWr
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
- if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false,true);
+ if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false);
  for(auto& t:tracks){if(!t->source||t->mute||(solo&&!t->solo))continue;scratch.clear();t->transport.getNextAudioBlock({&scratch,0,info.numSamples});
  float automatedGain = t->gain;
  if (!t->gainAutomation.empty())
@@ -400,7 +400,7 @@ void MainComponent::paint(juce::Graphics& g)
         g.fillRoundedRectangle(meter.toFloat(),3.0f);
         juce::ColourGradient meterGradient(green,0,(float)meter.getBottom(),pink,0,(float)meter.getY(),false);
         g.setGradientFill(meterGradient);
-        auto level = meter.withTrimmedTop((int)(meter.getHeight()*(master?0.19f:1.0f-(tracks[(size_t)juce::jmax(0,i)].gain*0.72f))));
+        auto level = meter.withTrimmedTop((int)(meter.getHeight()*(master?0.19f:1.0f-(tracks[(size_t)juce::jmax(0,i)]->gain*0.72f))));
         g.fillRoundedRectangle(level.toFloat(),3.0f);
         g.setColour(textSoft);
         g.setFont(8.5f);
