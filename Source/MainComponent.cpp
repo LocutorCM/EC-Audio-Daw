@@ -12,11 +12,22 @@ MainComponent::MainComponent(){
  buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
+ setWantsKeyboardFocus(true);
  pluginFormats.addDefaultFormats();
  pluginCountLabel.setText("0 PLUGINS FOUND",juce::dontSendNotification);
  pluginCountLabel.setColour(juce::Label::textColourId,muted);pluginCountLabel.setFont(juce::Font(juce::FontOptions(9.0f)));
  buttonStyle(scanPluginsButton,juce::Colour(0xff315c75));scanPluginsButton.onClick=[this]{scanPlugins();};
- for(int i=0;i<10;++i){pluginSlots[(size_t)i]=std::make_unique<juce::ComboBox>();addAndMakeVisible(*pluginSlots[(size_t)i]);pluginSlots[(size_t)i]->addItem("Empty insert",1);pluginSlots[(size_t)i]->setSelectedId(1,juce::dontSendNotification);pluginSlots[(size_t)i]->onChange=[this,i]{pluginSlotChanged(i,pluginSlots[(size_t)i]->getSelectedId());};}
+ for(int i=0;i<10;++i){
+     pluginSlots[(size_t)i]=std::make_unique<juce::ComboBox>();
+     addAndMakeVisible(*pluginSlots[(size_t)i]);
+     pluginSlots[(size_t)i]->addItem("Empty insert",1);
+     pluginSlots[(size_t)i]->setSelectedId(1,juce::dontSendNotification);
+     pluginSlots[(size_t)i]->onChange=[this,i]{pluginSlotChanged(i,pluginSlots[(size_t)i]->getSelectedId());};
+     pluginEditButtons[(size_t)i]=std::make_unique<juce::TextButton>("EDIT");
+     addAndMakeVisible(*pluginEditButtons[(size_t)i]);
+     buttonStyle(*pluginEditButtons[(size_t)i],juce::Colour(0xff315c75));
+     pluginEditButtons[(size_t)i]->onClick=[this,i]{openPluginEditor(i);};
+ }
  brandLabel.setText("EC AUDIO",juce::dontSendNotification);brandLabel.setFont(juce::Font(juce::FontOptions(17.0f).withStyle("Bold")));brandLabel.setColour(juce::Label::textColourId,juce::Colours::white);
  tempoLabel.setText("124.00 BPM     4/4     48 kHz     24 bit",juce::dontSendNotification);tempoLabel.setColour(juce::Label::textColourId,juce::Colours::white);tempoLabel.setFont(juce::Font(juce::FontOptions(12.0f).withStyle("Bold")));
  statusLabel.setText("READY  ·  Import audio to start your session",juce::dontSendNotification);statusLabel.setColour(juce::Label::textColourId,muted);statusLabel.setFont(juce::Font(juce::FontOptions(10.0f)));
@@ -24,9 +35,9 @@ MainComponent::MainComponent(){
  stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
  recordButton.onClick=[this]{if(recording)finishRecording();else beginRecording();};
  exportButton.onClick=[this]{exportMix();};
- setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);
+ setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();for(auto& p:pluginInstances)p.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
@@ -428,7 +439,7 @@ void MainComponent::paint(juce::Graphics& g)
     if (isPlaying && sampleRate > 0.0)
     {
         const int usable = juce::jmax(1,trackArea.getWidth()-headerWidth);
-        const int x = timeline.getX()+headerWidth+(int)(playhead/(sampleRate*16.0)*usable)%usable;
+        const int x = timeline.getX()+headerWidth+(int)(playhead/(sampleRate*(240.0/124.0)*32.0)*usable)%usable;
         g.setColour(cyan.withAlpha(0.9f));
         g.drawVerticalLine(x,(float)timeline.getY()+38,(float)timeline.getBottom()-5);
         g.setColour(cyan);
@@ -535,4 +546,98 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
 void MainComponent::mouseUp (const juce::MouseEvent&)
 {
     draggingMixerTrack = -1;
+}
+
+void MainComponent::openPluginEditor(int slot)
+{
+    if (!juce::isPositiveAndBelow(slot, 10))
+        return;
+    const juce::ScopedLock lock(pluginLock);
+    auto& plugin = pluginInstances[(size_t)slot];
+    if (!plugin)
+    {
+        setStatus("LOAD A PLUGIN IN INSERT " + juce::String(slot + 1) + " FIRST");
+        return;
+    }
+    if (pluginWindows[(size_t)slot])
+    {
+        pluginWindows[(size_t)slot]->setVisible(true);
+        pluginWindows[(size_t)slot]->toFront(true);
+        return;
+    }
+    if (!plugin->hasEditor())
+    {
+        setStatus("THIS PLUGIN DOES NOT PROVIDE AN EDITOR");
+        return;
+    }
+    auto* editor = plugin->createEditorIfNeeded();
+    if (editor == nullptr)
+    {
+        setStatus("PLUGIN EDITOR COULD NOT BE CREATED");
+        return;
+    }
+    auto window = std::make_unique<juce::DocumentWindow>(
+        plugin->getName(), juce::Colour(0xff101824), juce::DocumentWindow::closeButton);
+    window->setUsingNativeTitleBar(true);
+    window->setResizable(true, true);
+    window->setContentOwned(editor, true);
+    window->centreWithSize(juce::jmax(420, editor->getWidth()), juce::jmax(300, editor->getHeight()));
+    window->setVisible(true);
+    window->toFront(true);
+    pluginWindows[(size_t)slot] = std::move(window);
+    setStatus("PLUGIN EDITOR OPEN · " + plugin->getName());
+}
+
+void MainComponent::removeSelectedTrack()
+{
+    if (!juce::isPositiveAndBelow(selectedTrack, (int) tracks.size()))
+        return;
+    auto& track = tracks[(size_t) selectedTrack];
+    track->transport.stop();
+    track->transport.setSource(nullptr);
+    track->source.reset();
+    tracks.erase(tracks.begin() + selectedTrack);
+    selectedTrack = juce::jlimit(0, juce::jmax(0, (int) tracks.size() - 1), selectedTrack);
+    setStatus("TRACK REMOVED");
+    repaint();
+}
+
+bool MainComponent::keyPressed(const juce::KeyPress& key)
+{
+    const auto code = key.getKeyCode();
+    const bool command = key.getModifiers().isCommandDown() || key.getModifiers().isCtrlDown();
+    if (code == juce::KeyPress::spaceKey && !command)
+    {
+        if (isPlaying) { for (auto& t : tracks) t->transport.stop(); isPlaying = false; setStatus("PAUSED"); }
+        else { for (auto& t : tracks) t->transport.start(); isPlaying = true; setStatus("PLAYING"); }
+        return true;
+    }
+    if (command && (code == 'i' || code == 'I')) { importFiles(); return true; }
+    if (command && (code == 'e' || code == 'E')) { exportMix(); return true; }
+    if (command && (code == 'd' || code == 'D'))
+    {
+        if (juce::isPositiveAndBelow(selectedTrack, (int) tracks.size()))
+        {
+            const auto file = tracks[(size_t) selectedTrack]->file;
+            addFile(file);
+            setStatus("TRACK DUPLICATED");
+        }
+        return true;
+    }
+    if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
+    {
+        removeSelectedTrack();
+        return true;
+    }
+    if (!command && (code == 'm' || code == 'M') && juce::isPositiveAndBelow(selectedTrack, (int) tracks.size()))
+    {
+        tracks[(size_t) selectedTrack]->mute = !tracks[(size_t) selectedTrack]->mute;
+        repaint(); return true;
+    }
+    if (!command && (code == 's' || code == 'S') && juce::isPositiveAndBelow(selectedTrack, (int) tracks.size()))
+    {
+        tracks[(size_t) selectedTrack]->solo = !tracks[(size_t) selectedTrack]->solo;
+        repaint(); return true;
+    }
+    return false;
 }
