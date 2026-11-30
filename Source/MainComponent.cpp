@@ -22,17 +22,32 @@ MainComponent::MainComponent(){
  statusLabel.setText("READY  ·  Import audio to start your session",juce::dontSendNotification);statusLabel.setColour(juce::Label::textColourId,muted);statusLabel.setFont(juce::Font(juce::FontOptions(10.0f)));
  importButton.onClick=[this]{importFiles();};addTrackButton.onClick=[this]{importFiles();};playButton.onClick=[this]{if(tracks.empty()){setStatus("Import audio first.");return;}for(auto& t:tracks)t->transport.start();isPlaying=true;setStatus("PLAYING  ·  "+juce::String(tracks.size())+" tracks");};
  stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
- recordButton.onClick=[this]{setStatus("Input recording engine is the next implementation milestone.");};
+ recordButton.onClick=[this]{if(recording)finishRecording();else beginRecording();};
  exportButton.onClick=[this]{exportMix();};
  setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);
 }
-MainComponent::~MainComponent(){stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);recordingWriter.reset();recordingThread.stopThread(2000);stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
  if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false,true);
  for(auto& t:tracks){if(!t->source||t->mute||(solo&&!t->solo))continue;scratch.clear();t->transport.getNextAudioBlock({&scratch,0,info.numSamples});
- float l=t->gain*(t->pan>0?1.0f-t->pan:1.0f),r=t->gain*(t->pan<0?1.0f+t->pan:1.0f);
+ float automatedGain = t->gain;
+ if (!t->gainAutomation.empty())
+ {
+     const auto position = playhead;
+     auto upper = std::lower_bound(t->gainAutomation.begin(), t->gainAutomation.end(), position,
+         [](const auto& point, juce::int64 sample) { return point.first < sample; });
+     if (upper == t->gainAutomation.begin()) automatedGain *= upper->second;
+     else if (upper == t->gainAutomation.end()) automatedGain *= t->gainAutomation.back().second;
+     else {
+         const auto& b = *upper; const auto& a = *(upper - 1);
+         const auto span = juce::jmax((juce::int64)1, b.first - a.first);
+         const auto fraction = (float)(position - a.first) / (float)span;
+         automatedGain *= a.second + (b.second - a.second) * fraction;
+     }
+ }
+ float l=automatedGain*(t->pan>0?1.0f-t->pan:1.0f),r=automatedGain*(t->pan<0?1.0f+t->pan:1.0f);
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
  {
@@ -41,7 +56,9 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
      for (auto& plugin : pluginInstances)
          if (plugin) plugin->processBlock(*info.buffer, midi);
  }
- info.buffer->applyGain(info.startSample,info.numSamples,.85f);if(isPlaying)playhead+=info.numSamples;
+ info.buffer->applyGain(info.startSample,info.numSamples,.85f);if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
+        writer->write (info.buffer->getArrayOfReadPointers(), info.buffer->getNumChannels(), info.startSample, info.numSamples);
+ if(isPlaying)playhead+=info.numSamples;
 }
 void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
 void MainComponent::setStatus(const juce::String& s){statusLabel.setText(s,juce::dontSendNotification);}
@@ -61,6 +78,40 @@ void MainComponent::addFile(const juce::File& f){
  tracks.push_back(std::move(t));selectedTrack=(int)tracks.size()-1;setStatus("IMPORTED  ·  "+f.getFileName());repaint();
 }
 void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
+void MainComponent::beginRecording()
+{
+    auto chooser = std::make_shared<juce::FileChooser>("Record input to WAV",
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Recording.wav"), "*.wav");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+        | juce::FileBrowserComponent::warnAboutOverwriting,
+        [this, chooser](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file == juce::File()) return;
+            if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".wav");
+            auto stream = file.createOutputStream();
+            if (!stream) { setStatus("RECORD ERROR · Cannot create file"); return; }
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> writer(
+                wav.createWriterFor(stream.release(), sampleRate, 2, 24, {}, 0));
+            if (!writer) { setStatus("RECORD ERROR · WAV writer unavailable"); return; }
+            recordingThread.startThread();
+            recordingWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter>(
+                writer.release(), recordingThread, 32768);
+            activeRecordingWriter.store(recordingWriter.get(), std::memory_order_release);
+            recording = true;
+            recordButton.setButtonText("■ REC");
+            setStatus("RECORDING INPUT · " + file.getFileName());
+        });
+}
+void MainComponent::finishRecording()
+{
+    activeRecordingWriter.store(nullptr, std::memory_order_release);
+    recording = false;
+    recordingWriter.reset();
+    recordButton.setButtonText("●");
+    setStatus("RECORDING SAVED · WAV");
+}
 void MainComponent::exportMix(){
  if(tracks.empty()){setStatus("Nothing to export.");return;}
  auto chooser=std::make_shared<juce::FileChooser>("Export stereo WAV",juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Daw Mix.wav"),"*.wav");
@@ -142,6 +193,13 @@ void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  auto clip=a.reduced(5,8);g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
  if(!t.peaks.empty()){int mid=clip.getCentreY();float scale=clip.getHeight()*.44f;for(int x=clip.getX()+2;x<clip.getRight()-2;++x){auto k=(size_t)juce::jlimit(0,(int)t.peaks.size()-1,(int)((double)(x-clip.getX())/juce::jmax(1,clip.getWidth())*t.peaks.size()));float h=juce::jmax(1.0f,t.peaks[k]*scale);g.drawVerticalLine(x,mid-h,mid+h);}}
  g.setColour(t.colour.withAlpha(.8f));g.drawRoundedRectangle(clip.toFloat(),3,1);
+ for (const auto& point : t.gainAutomation)
+ {
+     const int px = clip.getX() + (int)((double)point.first/(sampleRate*16.0)*clip.getWidth());
+     const int py = clip.getBottom() - (int)(point.second*clip.getHeight());
+     g.setColour(juce::Colour(0xffffd166));
+     g.fillEllipse((float)px-3.5f,(float)py-3.5f,7.0f,7.0f);
+ }
 }
 void MainComponent::paint(juce::Graphics& g)
 {
@@ -421,6 +479,20 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
         const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
         selectedTrack = index;
+        if (e.mods.isAltDown() && p.x >= timelineArea.getX()+148)
+        {
+            auto& points = tracks[(size_t)index]->gainAutomation;
+            const auto sample = (juce::int64)juce::jmax(0, p.x-(timelineArea.getX()+148))
+                              * (juce::int64)(sampleRate*16.0)
+                              / juce::jmax(1,timelineArea.getWidth()-148);
+            const float value = juce::jlimit(0.0f,1.5f,
+                1.0f-(float)(p.y-lanes.getY())/(float)juce::jmax(1,laneHeight));
+            points.emplace_back(sample,value);
+            std::sort(points.begin(),points.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+            setStatus("GAIN AUTOMATION POINT ADDED · ALT-CLICK");
+            repaint();
+            return;
+        }
         const int localX = p.x - timelineArea.getX();
         if (localX < 132 && p.y >= lanes.getY())
         {
