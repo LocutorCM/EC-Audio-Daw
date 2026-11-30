@@ -35,6 +35,12 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  float l=t->gain*(t->pan>0?1.0f-t->pan:1.0f),r=t->gain*(t->pan<0?1.0f+t->pan:1.0f);
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
+ {
+     const juce::ScopedLock lock(pluginLock);
+     juce::MidiBuffer midi;
+     for (auto& plugin : pluginInstances)
+         if (plugin) plugin->processBlock(*info.buffer, midi);
+ }
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);if(isPlaying)playhead+=info.numSamples;
 }
 void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
