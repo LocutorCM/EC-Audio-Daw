@@ -3,6 +3,8 @@
 #include <memory>
 #include <vector>
 #include <atomic>
+#include <array>
+#include <algorithm>
 
 class MainComponent final : public juce::AudioAppComponent, private juce::Timer
 {
