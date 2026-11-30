@@ -107,10 +107,10 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
         selectedTrack = index;
         const int localX = p.x - timelineArea.getX();
-        if (localX >= 132 && p.y >= lanes.getY())
+        if (localX < 132 && p.y >= lanes.getY())
         {
-            if (localX < 174) tracks[(size_t) index]->mute = ! tracks[(size_t) index]->mute;
-            else if (localX < 215) tracks[(size_t) index]->solo = ! tracks[(size_t) index]->solo;
+            if (localX < 48) tracks[(size_t) index]->mute = ! tracks[(size_t) index]->mute;
+            else if (localX < 91) tracks[(size_t) index]->solo = ! tracks[(size_t) index]->solo;
         }
         repaint();
         return;
