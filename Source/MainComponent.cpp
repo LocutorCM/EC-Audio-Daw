@@ -165,6 +165,7 @@ void MainComponent::scanPlugins()
         combo.setSelectedId(1, juce::dontSendNotification);
     }
     pluginCountLabel.setText(juce::String(pluginDescriptions.size()) + " PLUGINS FOUND", juce::dontSendNotification);
+    refreshPluginSlotsForSelectedTrack();
     setStatus("PLUGIN SCAN COMPLETE · " + juce::String(pluginDescriptions.size()) + " AU / VST3 plugins");
 }
 
@@ -422,7 +423,7 @@ void MainComponent::paint(juce::Graphics& g)
     drawPanel(right, "INSPECTOR", pink);
     g.setColour(textSoft);
     g.setFont(8.5f);
-    g.drawText("CHANNEL INSERTS  /  PROCESSING",
+    g.drawText("TRACK INSERTS  /  PROCESSING",
                juce::Rectangle<int>(right.getX()+13,right.getY()+34,right.getWidth()-26,16),
                juce::Justification::centredLeft);
     auto selectedName = tracks.empty() ? juce::String("No channel selected")
