@@ -57,7 +57,7 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
          if (plugin) plugin->processBlock(*info.buffer, midi);
  }
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);if (auto* writer = activeRecordingWriter.load(std::memory_order_relaxed))
-        writer->write (info.buffer->getArrayOfReadPointers(), info.buffer->getNumChannels(), info.startSample, info.numSamples);
+        writer->write (*info.buffer, info.startSample, info.numSamples);
  if(isPlaying)playhead+=info.numSamples;
 }
 void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
@@ -80,7 +80,7 @@ void MainComponent::addFile(const juce::File& f){
 void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
 void MainComponent::beginRecording()
 {
-    auto chooser = std::make_shared<juce::FileChooser>("Record input to WAV",
+    auto chooser = std::make_shared<juce::FileChooser>("Record stereo master mix to WAV",
         juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Recording.wav"), "*.wav");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
         | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -101,7 +101,7 @@ void MainComponent::beginRecording()
             activeRecordingWriter.store(recordingWriter.get(), std::memory_order_release);
             recording = true;
             recordButton.setButtonText("■ REC");
-            setStatus("RECORDING INPUT · " + file.getFileName());
+            setStatus("RECORDING STEREO MIX · " + file.getFileName());
         });
 }
 void MainComponent::finishRecording()
