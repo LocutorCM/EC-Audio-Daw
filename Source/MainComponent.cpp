@@ -1,285 +1,98 @@
 #include "MainComponent.h"
 
-namespace
-{
-    const juce::Colour bg       (0xff0d1016);
-    const juce::Colour panel    (0xff151a23);
-    const juce::Colour panel2   (0xff1c2330);
-    const juce::Colour line     (0xff2a3444);
-    const juce::Colour muted    (0xff8793a5);
-    const juce::Colour cyan     (0xff35c9df);
-    const juce::Colour purple   (0xffa66be8);
-    const juce::Colour blue     (0xff548fe8);
-    const juce::Colour magenta  (0xffd65bb7);
+namespace {
+const juce::Colour bg{0xff090d14}, panel{0xff111722}, panel2{0xff182231}, line{0xff263447}, muted{0xff8392a8};
+const juce::Colour cyan{0xff28c7df}, blue{0xff4e8de8}, purple{0xff9865e8}, pink{0xffd653b4}, green{0xff54b98a}, amber{0xffd59a4c};
+const juce::Colour palette[]{cyan,blue,purple,pink,green,amber};
+void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButton::buttonColourId,c);b.setColour(juce::TextButton::textColourOffId,juce::Colours::white);b.setColour(juce::TextButton::buttonOnColourId,c.brighter(.2f));}
 }
-
-MainComponent::MainComponent()
-{
-    formatManager.registerBasicFormats();
-    addAndMakeVisible (importButton);
-    addAndMakeVisible (playButton);
-    addAndMakeVisible (stopButton);
-    addAndMakeVisible (recordButton);
-    addAndMakeVisible (statusLabel);
-    addAndMakeVisible (timeLabel);
-
-    auto styleButton = [] (juce::TextButton& b, juce::Colour colour)
-    {
-        b.setColour (juce::TextButton::buttonColourId, colour);
-        b.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-        b.setColour (juce::TextButton::buttonOnColourId, colour.brighter (0.2f));
-        b.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
-    };
-    styleButton (importButton, panel2);
-    styleButton (playButton, juce::Colour (0xff167f91));
-    styleButton (stopButton, panel2);
-    styleButton (recordButton, juce::Colour (0xffa83d55));
-
-    importButton.onClick = [this]
-    {
-        auto chooser = std::make_shared<juce::FileChooser> ("Import audio file");
-        chooser->launchAsync (juce::FileBrowserComponent::openMode
-                              | juce::FileBrowserComponent::canSelectFiles,
-                              [this, chooser] (const juce::FileChooser& fc)
-                              {
-                                  auto file = fc.getResult();
-                                  if (file.existsAsFile())
-                                      loadAudioFile (file);
-                              });
-    };
-    playButton.onClick = [this] { transport.start(); };
-    stopButton.onClick = [this] { transport.stop(); transport.setPosition (0.0); };
-    recordButton.setEnabled (false);
-    recordButton.setTooltip ("Audio recording is part of the next development stage.");
-
-    statusLabel.setText ("READY  ·  Import an audio file to begin", juce::dontSendNotification);
-    statusLabel.setColour (juce::Label::textColourId, muted);
-    statusLabel.setFont (juce::Font (12.0f));
-    timeLabel.setText ("120.00 BPM    4/4    48 kHz", juce::dontSendNotification);
-    timeLabel.setColour (juce::Label::textColourId, juce::Colours::white);
-    timeLabel.setFont (juce::Font (13.0f, juce::Font::bold));
-
-    setAudioChannels (0, 2);
-    setSize (1440, 900);
+MainComponent::MainComponent(){
+ formats.registerBasicFormats();
+ for(auto* b:{&importButton,&addTrackButton,&playButton,&stopButton,&recordButton,&exportButton}) addAndMakeVisible(b);
+ buttonStyle(importButton,panel2);buttonStyle(addTrackButton,panel2);buttonStyle(playButton,juce::Colour(0xff126f80));buttonStyle(stopButton,panel2);buttonStyle(recordButton,juce::Colour(0xffa83d55));buttonStyle(exportButton,juce::Colour(0xff315c75));
+ addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
+ brandLabel.setText("EC AUDIO",juce::dontSendNotification);brandLabel.setFont(juce::Font(17,juce::Font::bold));brandLabel.setColour(juce::Label::textColourId,juce::Colours::white);
+ tempoLabel.setText("124.00 BPM     4/4     48 kHz     24 bit",juce::dontSendNotification);tempoLabel.setColour(juce::Label::textColourId,juce::Colours::white);tempoLabel.setFont(juce::Font(12,juce::Font::bold));
+ statusLabel.setText("READY  ·  Import audio to start your session",juce::dontSendNotification);statusLabel.setColour(juce::Label::textColourId,muted);statusLabel.setFont(juce::Font(10));
+ importButton.onClick=[this]{importFiles();};addTrackButton.onClick=[this]{importFiles();};playButton.onClick=[this]{if(tracks.empty()){setStatus("Import audio first.");return;}for(auto& t:tracks)t->transport.start();isPlaying=true;setStatus("PLAYING  ·  "+juce::String(tracks.size())+" tracks");};
+ stopButton.onClick=[this]{stopAll();setStatus("STOPPED");};
+ recordButton.onClick=[this]{setStatus("Input recording engine is the next implementation milestone.");};
+ exportButton.onClick=[this]{exportMix();};
+ setAudioChannels(0,2);setSize(1600,980);startTimerHz(24);
 }
-
-MainComponent::~MainComponent()
-{
-    shutdownAudio();
-    transport.setSource (nullptr);
-    readerSource.reset();
+MainComponent::~MainComponent(){stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
+void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
+ info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
+ if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false,true);
+ for(auto& t:tracks){if(!t->source||t->mute||(solo&&!t->solo))continue;scratch.clear();t->transport.getNextAudioBlock({&scratch,0,info.numSamples});
+ float l=t->gain*(t->pan>0?1.0f-t->pan:1.0f),r=t->gain*(t->pan<0?1.0f+t->pan:1.0f);
+ if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,info.numSamples,l);
+ if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,info.numSamples,r);}
+ info.buffer->applyGain(info.startSample,info.numSamples,.85f);if(isPlaying)playhead+=info.numSamples;
 }
-
-void MainComponent::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
-{
-    transport.prepareToPlay (samplesPerBlockExpected, sampleRate);
+void MainComponent::releaseResources(){for(auto& t:tracks)t->transport.releaseResources();}
+void MainComponent::setStatus(const juce::String& s){statusLabel.setText(s,juce::dontSendNotification);}
+void MainComponent::importFiles(){
+ auto chooser=std::make_shared<juce::FileChooser>("Import audio",juce::File(),"*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+ chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::canSelectMultipleItems,[this,chooser](const juce::FileChooser& fc){for(auto& f:fc.getResults())addFile(f);});
 }
-
-void MainComponent::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
-{
-    transport.getNextAudioBlock (bufferToFill);
+void MainComponent::addFile(const juce::File& f){
+ std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(f));if(!reader){setStatus("Unsupported audio file: "+f.getFileName());return;}
+ auto t=std::make_unique<Track>();t->file=f;t->name=f.getFileNameWithoutExtension();t->colour=palette[tracks.size()%6];
+ const auto rate=reader->sampleRate;const auto length=reader->lengthInSamples;const int bins=700;t->peaks.resize(bins);
+ juce::AudioBuffer<float> one((int)reader->numChannels,1);
+ for(int i=0;i<bins;++i){auto a=(juce::int64)((double)length*i/bins),z=(juce::int64)((double)length*(i+1)/bins);float peak=0;
+  for(auto s=a;s<z;s+=juce::jmax((juce::int64)1,(z-a)/48)){if(reader->read(&one,0,1,s,true,false))for(int ch=0;ch<one.getNumChannels();++ch)peak=juce::jmax(peak,std::abs(one.getSample(ch,0)));}
+  t->peaks[(size_t)i]=peak;}
+ t->source=std::make_unique<juce::AudioFormatReaderSource>(reader.release(),true);t->transport.setSource(t->source.get(),0,nullptr,rate);t->transport.prepareToPlay(512,sampleRate);
+ tracks.push_back(std::move(t));selectedTrack=(int)tracks.size()-1;setStatus("IMPORTED  ·  "+f.getFileName());repaint();
 }
-
-void MainComponent::releaseResources()
-{
-    transport.releaseResources();
+void MainComponent::stopAll(){for(auto& t:tracks){t->transport.stop();t->transport.setPosition(0);}isPlaying=false;playhead=0;repaint();}
+void MainComponent::exportMix(){
+ if(tracks.empty()){setStatus("Nothing to export.");return;}
+ auto chooser=std::make_shared<juce::FileChooser>("Export stereo WAV",juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("EC Audio Daw Mix.wav"),"*.wav");
+ chooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[this,chooser](const juce::FileChooser& fc){
+  auto file=fc.getResult();if(file==juce::File())return;if(file.getFileExtension().isEmpty())file=file.withFileExtension(".wav");
+  constexpr double outRate=44100;constexpr int block=2048;juce::WavAudioFormat wav;auto stream=file.createOutputStream();if(!stream){setStatus("Cannot create export file.");return;}
+  std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(std::move(stream),outRate,2,24,{},0));if(!writer){setStatus("Cannot create WAV writer.");return;}
+  std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;juce::int64 longest=0;
+  for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;longest=juce::jmax(longest,(juce::int64)(rd->lengthInSamples*outRate/rd->sampleRate));auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);p->start();src.push_back(std::move(s));players.push_back(std::move(p));}
+  juce::AudioBuffer<float> mix(2,block),tmp(2,block);bool anySolo=false;for(auto& t:tracks)anySolo|=t->solo;
+  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[i];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});mix.addFrom(0,0,tmp,0,0,n,t.gain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,t.gain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
+  writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
+ });
 }
-
-void MainComponent::loadAudioFile (const juce::File& file)
-{
-    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
-    if (reader == nullptr)
-    {
-        statusLabel.setText ("Could not open this audio file.", juce::dontSendNotification);
-        return;
-    }
-
-    auto newSource = std::make_unique<juce::AudioFormatReaderSource> (reader.release(), true);
-    transport.stop();
-    transport.setSource (newSource.get(), 0, nullptr, newSource->getAudioFormatReader()->sampleRate);
-    readerSource = std::move (newSource);
-    currentFile = file;
-    statusLabel.setText ("LOADED  ·  " + file.getFileName(), juce::dontSendNotification);
-    repaint();
+void MainComponent::timerCallback(){if(isPlaying)repaint(timelineArea);}
+void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
+ auto& t=*tracks[(size_t)i];g.setColour(i%2?juce::Colour(0xff121a25):juce::Colour(0xff151d29));g.fillRect(a);g.setColour(line);g.drawHorizontalLine(a.getBottom(),(float)a.getX(),(float)a.getRight());
+ auto head=a.removeFromLeft(132);g.setColour(t.colour);g.fillRect(head.getX(),head.getY(),3,head.getHeight());g.setColour(juce::Colours::white);g.setFont(juce::Font(10,juce::Font::bold));g.drawText(t.name.substring(0,18),head.reduced(9,5).removeFromTop(22),juce::Justification::centredLeft);
+ g.setFont(9);g.setColour(t.mute?amber:muted);g.drawText(t.mute?"MUTE":"M",head.getX()+10,head.getBottom()-20,30,14);g.setColour(t.solo?cyan:muted);g.drawText(t.solo?"SOLO":"S",head.getX()+49,head.getBottom()-20,35,14);
+ auto clip=a.reduced(5,8);g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
+ if(!t.peaks.empty()){int mid=clip.getCentreY();float scale=clip.getHeight()*.44f;for(int x=clip.getX()+2;x<clip.getRight()-2;++x){auto k=(size_t)juce::jlimit(0,(int)t.peaks.size()-1,(int)((double)(x-clip.getX())/juce::jmax(1,clip.getWidth())*t.peaks.size()));float h=juce::jmax(1.0f,t.peaks[k]*scale);g.drawVerticalLine(x,mid-h,mid+h);}}
+ g.setColour(t.colour.withAlpha(.8f));g.drawRoundedRectangle(clip.toFloat(),3,1);
 }
-
-void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*) {}
-
-void MainComponent::drawTrackLane (juce::Graphics& g, juce::Rectangle<int> area,
-                                   const juce::String& name, juce::Colour colour, int index)
-{
-    g.setColour (index % 2 == 0 ? juce::Colour (0xff171d27) : juce::Colour (0xff141a23));
-    g.fillRect (area);
-    g.setColour (line);
-    g.drawHorizontalLine (area.getBottom(), (float) area.getX(), (float) area.getRight());
-    g.setColour (muted);
-    g.setFont (11.0f);
-    g.drawText (name, area.removeFromLeft (95).reduced (10, 0), juce::Justification::centredLeft);
-
-    auto clip = area.reduced (5, 12);
-    clip.setWidth (juce::jmax (40, clip.getWidth() - 24));
-    g.setColour (colour.withAlpha (0.20f));
-    g.fillRoundedRectangle (clip.toFloat(), 4.0f);
-    g.setColour (colour.withAlpha (0.85f));
-    g.drawRoundedRectangle (clip.toFloat(), 4.0f, 1.0f);
-
-    juce::Random random (index * 91 + 7);
-    auto mid = clip.getCentreY();
-    g.setColour (colour.withAlpha (0.85f));
-    for (int x = clip.getX() + 4; x < clip.getRight() - 3; x += 4)
-    {
-        auto h = random.nextInt (juce::Range<int> (3, juce::jmax (4, clip.getHeight() - 3)));
-        g.drawVerticalLine (x, (float) (mid - h / 2), (float) (mid + h / 2));
-    }
+void MainComponent::paint(juce::Graphics& g){
+ g.fillAll(bg);g.setColour(panel);g.fillRect(0,0,getWidth(),68);g.setColour(line);g.drawHorizontalLine(67,0,(float)getWidth());
+ g.setColour(cyan);g.fillRoundedRectangle(12,13,4,40,2);g.setColour(juce::Colours::white);g.setFont(juce::Font(18,juce::Font::bold));g.drawText("EC AUDIO",25,7,145,25);g.setColour(muted);g.setFont(9);g.drawText("DAW  /  VOCAL PRODUCTION",26,34,180,16);
+ auto c=getLocalBounds().withTrimmedTop(68).reduced(9);auto left=c.removeFromLeft(196);auto right=c.removeFromRight(246);auto center=c;auto mixer=center.removeFromBottom(juce::jmax(245,getHeight()/3));auto timeline=center;
+ libraryArea=left;inspectorArea=right;mixerArea=mixer;timelineArea=timeline;
+ g.setColour(panel);for(auto r:{left,right,mixer,timeline})g.fillRoundedRectangle(r.toFloat(),5);
+ // Library panel, similar to supplied DAW screenshot.
+ g.setColour(cyan);g.setFont(juce::Font(12,juce::Font::bold));g.drawText("LIBRARY",left.getX()+12,left.getY()+10,100,20);
+ g.setColour(panel2);g.fillRoundedRectangle(left.getX()+9,left.getY()+36,left.getWidth()-18,25,4);g.setColour(muted);g.setFont(10);g.drawText("⌕  Search",left.getX()+17,left.getY()+40,left.getWidth()-30,17);
+ juce::StringArray cats{"All","Drums","Loops","One Shots","Bass","Synth","Pad","Vocal","FX","MIDI"};int y=left.getY()+73;for(int i=0;i<cats.size();++i){g.setColour(i==7?cyan:muted);g.drawText("›  "+cats[i],left.getX()+13,y,left.getWidth()-25,19);y+=22;}
+ g.setColour(line);g.drawHorizontalLine(y+5,left.getX()+9,left.getRight()-9);g.setColour(muted);g.setFont(9);g.drawText("PROJECT FILES",left.getX()+12,y+14,left.getWidth()-24,17);y+=36;
+ for(auto& t:tracks){if(y>left.getBottom()-18)break;g.setColour(t->colour);g.fillRect(left.getX()+13,y+7,25,3);g.setColour(juce::Colours::white);g.setFont(9);g.drawText(t->name.substring(0,22),left.getX()+47,y,left.getWidth()-55,18);y+=22;}
+ // Arrangement ruler and wave tracks.
+ g.setColour(panel2);g.fillRect(timeline.getX(),timeline.getY(),timeline.getWidth(),38);g.setColour(muted);g.setFont(9);auto ruler=timeline.withTrimmedLeft(132).withTrimmedTop(4).withHeight(28).reduced(4,0);
+ for(int i=0;i<16;++i){int x=ruler.getX()+i*ruler.getWidth()/16;g.setColour(line);g.drawVerticalLine(x,timeline.getY(),timeline.getBottom());g.setColour(muted);g.drawText(juce::String(1+i*4),x+3,ruler.getY()+4,25,14);}
+ auto lanes=timeline.withTrimmedTop(38).reduced(0,2);if(tracks.empty()){g.setColour(muted);g.setFont(13);g.drawText("Import audio to begin your session",lanes,juce::Justification::centred);}else{int h=juce::jmax(58,lanes.getHeight()/(int)tracks.size());for(int i=0;i<(int)tracks.size();++i)drawTrack(g,lanes.removeFromTop(h),i);}
+ // Mixer: individual channel strips.
+ g.setColour(juce::Colours::white);g.setFont(juce::Font(12,juce::Font::bold));g.drawText("MIXER",mixer.getX()+12,mixer.getY()+8,90,18);auto m=mixer.reduced(7).withTrimmedTop(30);int count=juce::jmin((int)tracks.size(),8);if(count==0){g.setColour(muted);g.setFont(10);g.drawText("Track channels appear here after importing audio.",m,juce::Justification::centred);}else{int w=juce::jmax(75,m.getWidth()/(count+1));for(int i=0;i<count;++i){auto r=juce::Rectangle<int>(m.getX()+i*w+3,m.getY(),w-6,m.getHeight());auto& t=*tracks[(size_t)i];g.setColour(panel2);g.fillRoundedRectangle(r.toFloat(),4);g.setColour(t.colour);g.fillRect(r.getX(),r.getY(),r.getWidth(),3);g.setColour(juce::Colours::white);g.setFont(9);g.drawText(t.name.substring(0,10),r.getX()+3,r.getY()+8,r.getWidth()-6,17,juce::Justification::centred);g.setColour(muted);g.drawText("EQ   COMP   FX",r.getX()+2,r.getY()+29,r.getWidth()-4,15,juce::Justification::centred);auto meter=r.reduced(r.getWidth()/3,55);g.setColour(line);g.fillRoundedRectangle(meter.toFloat(),3);auto fill=meter;fill.removeFromTop((int)(meter.getHeight()*(1-t.gain)));g.setColour(t.colour);g.fillRoundedRectangle(fill.toFloat(),3);g.setColour(muted);g.drawText(juce::String(juce::Decibels::gainToDecibels(t.gain),1)+" dB",r.getX(),r.getBottom()-20,r.getWidth(),14,juce::Justification::centred);}auto r=juce::Rectangle<int>(m.getX()+count*w+3,m.getY(),w-6,m.getHeight());g.setColour(panel2);g.fillRoundedRectangle(r.toFloat(),4);g.setColour(cyan);g.fillRect(r.getX(),r.getY(),r.getWidth(),3);g.setColour(juce::Colours::white);g.drawText("MASTER",r.getX(),r.getY()+8,r.getWidth(),18,juce::Justification::centred);g.setColour(cyan);g.drawText("STEREO OUT",r,juce::Justification::centred);}
+ // Inspector cards, like reference.
+ g.setColour(cyan);g.setFont(juce::Font(12,juce::Font::bold));g.drawText("INSPECTOR",right.getX()+12,right.getY()+10,right.getWidth()-24,20);g.setColour(muted);g.setFont(9);g.drawText(tracks.empty()?"No Selection":tracks[(size_t)juce::jlimit(0,(int)tracks.size()-1,selectedTrack)]->name,right.getX()+12,right.getY()+34,right.getWidth()-24,18);
+ juce::String effects[]{"EQ","COMPRESSOR","SATURATOR","STEREO IMAGER","DE-ESSER","REVERB","DELAY"};int ey=right.getY()+61;for(int i=0;i<7;++i){auto r=juce::Rectangle<int>(right.getX()+9,ey,right.getWidth()-18,73);g.setColour(panel2);g.fillRoundedRectangle(r.toFloat(),4);g.setColour(line);g.drawRoundedRectangle(r.toFloat(),4,1);g.setColour(juce::Colours::white);g.setFont(9);g.drawText(effects[i],r.getX()+8,r.getY()+6,r.getWidth()-16,15);g.setColour(cyan);juce::Path p;p.startNewSubPath(r.getX()+12,r.getY()+52);p.cubicTo(r.getCentreX()-25,r.getY()+27,r.getCentreX()+20,r.getY()+61,r.getRight()-12,r.getY()+39);g.strokePath(p,juce::PathStrokeType(1.4f));ey+=80;if(ey+73>right.getBottom())break;}
+ if(isPlaying){g.setColour(juce::Colours::white.withAlpha(.7f));int x=timeline.getX()+132+(int)(playhead/(sampleRate*16.0)*(timeline.getWidth()-145))%juce::jmax(1,timeline.getWidth()-145);g.drawVerticalLine(x,timeline.getY(),timeline.getBottom());}
 }
-
-void MainComponent::drawMixerChannel (juce::Graphics& g, juce::Rectangle<int> area,
-                                      const juce::String& name, juce::Colour colour, float level)
-{
-    g.setColour (panel);
-    g.fillRoundedRectangle (area.toFloat(), 5.0f);
-    g.setColour (line);
-    g.drawRoundedRectangle (area.toFloat(), 5.0f, 1.0f);
-    g.setColour (colour);
-    g.fillRect (area.getX(), area.getY(), area.getWidth(), 3);
-    g.setColour (juce::Colours::white);
-    g.setFont (11.0f);
-    g.drawText (name, area.removeFromTop (28).reduced (5, 0), juce::Justification::centred);
-    g.setColour (muted);
-    g.setFont (9.0f);
-    g.drawText ("EQ   COMP   FX", area.removeFromTop (22), juce::Justification::centred);
-    auto meter = area.removeFromBottom (area.getHeight() - 45).reduced (area.getWidth() / 3, 3);
-    g.setColour (juce::Colour (0xff263443));
-    g.fillRoundedRectangle (meter.toFloat(), 3.0f);
-    auto filled = meter;
-    filled.removeFromTop ((int) (meter.getHeight() * (1.0f - level)));
-    g.setColour (colour);
-    g.fillRoundedRectangle (filled.toFloat(), 3.0f);
-    g.setColour (muted);
-    g.drawText ("-12", area.removeFromBottom (18), juce::Justification::centred);
-}
-
-void MainComponent::paint (juce::Graphics& g)
-{
-    g.fillAll (bg);
-    auto bounds = getLocalBounds();
-
-    // Header / transport
-    g.setColour (panel);
-    g.fillRect (0, 0, getWidth(), 62);
-    g.setColour (line);
-    g.drawHorizontalLine (61, 0.0f, (float) getWidth());
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::Font (19.0f, juce::Font::bold));
-    g.drawText ("EC AUDIO", 18, 8, 125, 25, juce::Justification::centredLeft);
-    g.setColour (cyan);
-    g.setFont (10.0f);
-    g.drawText ("DAW  ·  VOCAL PRODUCTION", 19, 32, 190, 16, juce::Justification::centredLeft);
-
-    auto content = bounds.withTrimmedTop (62).reduced (10);
-    auto left = content.removeFromLeft (190);
-    auto right = content.removeFromRight (245);
-    auto centre = content;
-    auto bottom = centre.removeFromBottom (getHeight() * 0.34f);
-    auto timeline = centre;
-
-    libraryBounds = left;
-    inspectorBounds = right;
-    timelineBounds = timeline;
-    mixerBounds = bottom;
-
-    g.setColour (panel);
-    g.fillRoundedRectangle (left.toFloat(), 6.0f);
-    g.fillRoundedRectangle (right.toFloat(), 6.0f);
-    g.fillRoundedRectangle (timeline.toFloat(), 6.0f);
-    g.fillRoundedRectangle (bottom.toFloat(), 6.0f);
-
-    // Library
-    g.setColour (cyan);
-    g.setFont (juce::Font (13.0f, juce::Font::bold));
-    g.drawText ("LIBRARY", left.reduced (12).removeFromTop (30), juce::Justification::centredLeft);
-    g.setColour (muted);
-    g.setFont (11.0f);
-    juce::StringArray libraryItems { "All Files", "Drums", "Instrumentals", "Bass", "Synth", "Vocals", "FX", "Recordings" };
-    int ly = left.getY() + 48;
-    for (auto item : libraryItems)
-    {
-        g.setColour (item == "Vocals" ? cyan : muted);
-        g.drawText ("›   " + item, left.getX() + 12, ly, left.getWidth() - 24, 25, juce::Justification::centredLeft);
-        ly += 29;
-    }
-    g.setColour (line);
-    g.drawHorizontalLine (ly + 4, (float) left.getX() + 10, (float) left.getRight() - 10);
-    g.setColour (juce::Colours::white);
-    g.setFont (11.0f);
-    g.drawText (currentFile.existsAsFile() ? currentFile.getFileName() : "No audio imported",
-                left.getX() + 12, ly + 17, left.getWidth() - 24, 42, juce::Justification::topLeft);
-
-    // Timeline ruler and lanes
-    auto ruler = timeline.withHeight (42).reduced (8, 0);
-    g.setColour (muted);
-    g.setFont (10.0f);
-    for (int i = 0; i < 12; ++i)
-    {
-        int x = ruler.getX() + i * ruler.getWidth() / 12;
-        g.drawVerticalLine (x, (float) ruler.getY(), (float) timeline.getBottom() - 8.0f);
-        g.drawText (juce::String (i * 4 + 1), x + 3, ruler.getY() + 4, 30, 15, juce::Justification::left);
-    }
-    auto lanes = timeline.withTrimmedTop (42).withTrimmedBottom (8);
-    const juce::String names[] { "VOCAL LEAD", "DOUBLES", "ADLIBS", "INSTRUMENTAL", "VOCAL BUS" };
-    const juce::Colour colours[] { magenta, purple, blue, cyan, juce::Colour (0xff55b68a) };
-    int laneHeight = juce::jmax (54, lanes.getHeight() / 5);
-    for (int i = 0; i < 5; ++i)
-        drawTrackLane (g, lanes.removeFromTop (laneHeight), names[i], colours[i], i);
-
-    // Mixer
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::Font (13.0f, juce::Font::bold));
-    g.drawText ("MIXER", bottom.getX() + 12, bottom.getY() + 8, 100, 22, juce::Justification::centredLeft);
-    auto channels = bottom.reduced (8).withTrimmedTop (34);
-    const juce::String channelNames[] { "LEAD", "DOUBLES", "ADLIBS", "BEAT", "VOX BUS", "FX BUS", "MASTER" };
-    const juce::Colour channelColours[] { magenta, purple, blue, cyan, juce::Colour (0xff55b68a), purple, cyan };
-    int cw = channels.getWidth() / 7;
-    for (int i = 0; i < 7; ++i)
-        drawMixerChannel (g, { channels.getX() + i * cw + 3, channels.getY(), cw - 6, channels.getHeight() },
-                          channelNames[i], channelColours[i], 0.72f - i * 0.035f);
-
-    // Inspector
-    g.setColour (cyan);
-    g.setFont (juce::Font (13.0f, juce::Font::bold));
-    g.drawText ("INSPECTOR", right.getX() + 12, right.getY() + 10, right.getWidth() - 24, 24);
-    const juce::String effects[] { "PARAMETRIC EQ", "COMPRESSOR", "DE-ESSER", "SATURATION", "REVERB", "DELAY", "STEREO IMAGE" };
-    int ey = right.getY() + 48;
-    for (auto effect : effects)
-    {
-        auto card = juce::Rectangle<int> (right.getX() + 9, ey, right.getWidth() - 18, 66);
-        g.setColour (panel2);
-        g.fillRoundedRectangle (card.toFloat(), 4.0f);
-        g.setColour (line);
-        g.drawRoundedRectangle (card.toFloat(), 4.0f, 1.0f);
-        g.setColour (juce::Colours::white);
-        g.setFont (10.0f);
-        g.drawText (effect, card.reduced (9).removeFromTop (20), juce::Justification::centredLeft);
-        g.setColour (cyan.withAlpha (0.8f));
-        juce::Path curve;
-        curve.startNewSubPath ((float) card.getX() + 12, (float) card.getBottom() - 13);
-        curve.cubicTo ((float) card.getCentreX(), (float) card.getY() + 20,
-                       (float) card.getCentreX(), (float) card.getY() + 20,
-                       (float) card.getRight() - 12, (float) card.getY() + 28);
-        g.strokePath (curve, juce::PathStrokeType (1.5f));
-        ey += 73;
-        if (ey + 66 > right.getBottom()) break;
-    }
-}
-
-void MainComponent::resized()
-{
-    auto header = getLocalBounds().removeFromTop (62);
-    header.removeFromLeft (220);
-    importButton.setBounds (header.removeFromLeft (125).reduced (4, 13));
-    playButton.setBounds (header.removeFromLeft (70).reduced (3, 13));
-    stopButton.setBounds (header.removeFromLeft (70).reduced (3, 13));
-    recordButton.setBounds (header.removeFromLeft (75).reduced (3, 13));
-    timeLabel.setBounds (header.removeFromRight (250).reduced (8, 13));
-    statusLabel.setBounds (header.reduced (10, 13));
-}
+void MainComponent::resized(){auto h=getLocalBounds().removeFromTop(68);h.removeFromLeft(210);importButton.setBounds(h.removeFromLeft(82).reduced(2,17));addTrackButton.setBounds(h.removeFromLeft(82).reduced(2,17));playButton.setBounds(h.removeFromLeft(39).reduced(2,15));stopButton.setBounds(h.removeFromLeft(39).reduced(2,15));recordButton.setBounds(h.removeFromLeft(39).reduced(2,15));exportButton.setBounds(h.removeFromRight(75).reduced(2,17));tempoLabel.setBounds(h.removeFromRight(245).reduced(4,17));statusLabel.setBounds(h.reduced(8,17));brandLabel.setBounds(24,7,160,24);}
