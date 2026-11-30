@@ -1,37 +1,36 @@
 # EC Audio Daw
 
-Native macOS DAW focused on vocal production. The interface follows the user's supplied DAW reference: left-side library, central arrangement, lower mixer, right-side inspector, and a compact transport bar.
+Native macOS DAW focused on vocal production. The interface is inspired by the supplied reference and includes a library, arrangement area, mixer, transport and plugin rack.
 
-## Target
+## Platform and build
 - macOS 12 Monterey and newer
-- Intel x86_64 build target
-- C++17 / JUCE 8.0.6
-- Standalone desktop application
-
-## Build
-Install Xcode Command Line Tools and CMake 3.22+.
+- Intel x86_64 build configured in GitHub Actions
+- C++17 and JUCE 8.0.6
+- CMake 3.22+
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
 cmake --build build --config Release --parallel 2
 ```
 
-## Implemented in the current milestone
-- Native JUCE application shell and reference-matched four-panel layout
+## Current source implementation
+- Standalone DAW application shell and reference-inspired four-panel UI
 - Audio device output initialization
-- Import multiple WAV, AIFF, FLAC, MP3 and OGG files as separate tracks (formats supported by the JUCE build)
-- Per-track waveform peak display
-- Multitrack playback and summing
-- Track mute and solo toggles from the arrangement lane headers
-- Per-channel gain adjustment by dragging vertically in the mixer strip
-- Stereo WAV mixdown export at 44.1 kHz / 24-bit
+- Import WAV, AIFF, FLAC, MP3 and OGG files as separate tracks (decoder availability depends on JUCE build)
+- Waveform peak display, multitrack playback, mute and solo
+- Basic per-channel gain adjustment and stereo WAV 44.1 kHz / 24-bit mixdown
+- AU and VST3 host formats enabled in the DAW
+- Plugin scanner searches standard system and user Audio Unit and VST3 plugin folders
+- Ten plugin insert selectors in the right-side rack
+- Six native plugin targets configured for AU and VST3: EC Equalizer, EC Compressor, EC De-Esser, EC Saturator, EC Reverb and EC Delay
+- Shared native plugin source with parameter state save/restore and a compact three-control editor
+- Intel macOS workflow builds the standalone application and all six plugin targets, then uploads their bundles as one Actions artifact
 
-## Still in development
-- Microphone recording and take management
-- Clip selection, trimming, moving, splitting and snapping
-- Real DSP processing for EQ, compressor, de-esser, saturation, reverb and delay
-- Pan controls, sends, buses, automation and plugin hosting
-- Mastering meters, loudness targets and export presets
-- Intel Mac build verification and downloadable DMG
+## DSP implementation status
+The native effects are first functional DSP implementations, not finished commercial-grade vocal processors. EC Equalizer currently provides a high-pass filter rather than a full multi-band parametric EQ. EC De-Esser currently uses broadband compression rather than frequency-selective sibilance detection. The native effects currently expose generic Amount, Tone and Mix controls; dedicated controls and more advanced algorithms remain future work.
 
-The processor rack and some mixer artwork are currently visual scaffolding; those effects are not yet processing audio. The record button is also not active yet.
+## Important limitations before release
+- The current DAW plugin rack is a prototype host path and is not yet a fully independent ten-plugin chain per track.
+- Plugin editor-window management, parameter automation and preset browser are not yet complete.
+- Recording, clip editing, time alignment, pan controls, buses, sends, and mastering/loudness tools remain in development.
+- The app and AU/VST3 bundles must pass the current Intel GitHub Actions build and be tested in a real macOS 12+ Intel environment before distribution.
