@@ -56,13 +56,13 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  if(scratch.getNumSamples()<info.numSamples)scratch.setSize(2,info.numSamples,false,false);
  for(auto& t:tracks){
  if(!t->source||t->mute||(solo&&!t->solo))continue;
- const auto clipLength = juce::jmax((juce::int64)1, t->trimEndSamples - t->trimStartSamples);
+ const double sourceRate = t->source->getAudioFormatReader()->sampleRate;
+ const auto clipLength = juce::jmax((juce::int64)1, (juce::int64)((t->trimEndSamples - t->trimStartSamples) * sampleRate / juce::jmax(1.0, sourceRate)));
  if (playhead < t->timelineStartSamples || playhead >= t->timelineStartSamples + clipLength) {
      if (t->timelineStarted) { t->transport.stop(); t->timelineStarted = false; }
      continue;
  }
  if (!t->timelineStarted) {
-     const double sourceRate = t->source->getAudioFormatReader()->sampleRate;
      t->transport.setPosition((double)t->trimStartSamples / juce::jmax(1.0, sourceRate));
      t->transport.start();
      t->timelineStarted = true;
@@ -217,9 +217,9 @@ void MainComponent::exportMix(){
   const double outRate=sampleRate;constexpr int block=512;juce::WavAudioFormat wav;auto stream=file.createOutputStream();if(!stream){setStatus("Cannot create export file.");return;}
   std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(),outRate,2,24,{},0));if(!writer){setStatus("Cannot create WAV writer.");return;}
   std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;std::vector<int> trackIndices;juce::int64 longest=0;
-  for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;longest=juce::jmax(longest,(juce::int64)(rd->lengthInSamples*outRate/rd->sampleRate));auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);p->start();src.push_back(std::move(s));players.push_back(std::move(p));trackIndices.push_back((int)(&t-&tracks[0]));}
+  for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;const auto clipProjectLength=(juce::int64)((t->trimEndSamples-t->trimStartSamples)*outRate/rd->sampleRate);longest=juce::jmax(longest,t->timelineStartSamples+clipProjectLength);auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);src.push_back(std::move(s));players.push_back(std::move(p));trackIndices.push_back((int)(&t-&tracks[0]));}
   juce::AudioBuffer<float> mix(2,block),tmp(2,block);bool anySolo=false;for(auto& t:tracks)anySolo|=t->solo;
-  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;tmp.clear();players[i]->getNextAudioBlock({&tmp,0,n});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(auto& plugin:t.plugins)if(plugin)plugin->processBlock(tmp,midi);}float exportGain = t.gain;
+  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;const double sourceRate=src[i]->getAudioFormatReader()->sampleRate;const juce::int64 clipProjectLength=(juce::int64)((t.trimEndSamples-t.trimStartSamples)*outRate/juce::jmax(1.0,sourceRate));if(pos<t.timelineStartSamples||pos>=t.timelineStartSamples+clipProjectLength)continue;const int destinationOffset=(int)juce::jmax((juce::int64)0,t.timelineStartSamples-pos);const int clipSamples=(int)juce::jmin((juce::int64)(n-destinationOffset),t.timelineStartSamples+clipProjectLength-pos);if(clipSamples<=0)continue;players[i]->setPosition((double)t.trimStartSamples/sourceRate+(double)(pos+destinationOffset-t.timelineStartSamples)/outRate);tmp.clear();players[i]->getNextAudioBlock({&tmp,0,clipSamples});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(auto& plugin:t.plugins)if(plugin)plugin->processBlock(tmp,midi);}float exportGain = t.gain;
       if (!t.gainAutomation.empty())
       {
           const auto position = pos;
@@ -230,7 +230,7 @@ void MainComponent::exportMix(){
           else { const auto& b=*upper; const auto& a=*(upper-1); const auto span=juce::jmax((juce::int64)1,b.first-a.first);
               const float fraction=(float)(position-a.first)/(float)span; exportGain*=a.second+(b.second-a.second)*fraction; }
       }
-      mix.addFrom(0,0,tmp,0,0,n,exportGain*(t.pan>0?1-t.pan:1));mix.addFrom(1,0,tmp,1,0,n,exportGain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
+      mix.addFrom(0,destinationOffset,tmp,0,0,clipSamples,exportGain*(t.pan>0?1-t.pan:1));mix.addFrom(1,destinationOffset,tmp,1,0,clipSamples,exportGain*(t.pan<0?1+t.pan:1));}mix.applyGain(0,n,.85f);writer->writeFromAudioSampleBuffer(mix,0,n);}
   writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
  });
 }
@@ -452,8 +452,10 @@ void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  g.setFont(9);g.setColour(t.mute?amber:muted);g.drawText(t.mute?"MUTE":"M", juce::Rectangle<int>(head.getX()+10, head.getBottom()-20, 30, 14), juce::Justification::centredLeft);g.setColour(t.solo?cyan:muted);g.drawText(t.solo?"SOLO":"S", juce::Rectangle<int>(head.getX()+49, head.getBottom()-20, 35, 14), juce::Justification::centredLeft);
  auto clip=a.reduced(5,8);
   const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, clip.getWidth());
+  const double sourceRate = t.source ? t.source->getAudioFormatReader()->sampleRate : sampleRate;
+  const double clipDurationProjectSamples = (t.trimEndSamples - t.trimStartSamples) * sampleRate / juce::jmax(1.0, sourceRate);
   const int clipStartX = clip.getX() + (int)(t.timelineStartSamples / samplesPerPixel);
-  const int clipEndX = clipStartX + (int)((t.trimEndSamples - t.trimStartSamples) / samplesPerPixel);
+  const int clipEndX = clipStartX + (int)(clipDurationProjectSamples / samplesPerPixel);
   clip = juce::Rectangle<int>(clipStartX, clip.getY(), juce::jmax(12, clipEndX - clipStartX), clip.getHeight()).getIntersection(a);
   g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
  if(!t.peaks.empty()){int mid=clip.getCentreY();float scale=clip.getHeight()*.44f;for(int x=clip.getX()+2;x<clip.getRight()-2;++x){auto k=(size_t)juce::jlimit(0,(int)t.peaks.size()-1,(int)((double)(x-clip.getX())/juce::jmax(1,clip.getWidth())*t.peaks.size()));float h=juce::jmax(1.0f,t.peaks[k]*scale);g.drawVerticalLine(x,mid-h,mid+h);}}
@@ -778,7 +780,8 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             auto& original = *tracks[(size_t)index];
             const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
             const auto clickedTimelineSample = (juce::int64)((p.x-(timelineArea.getX()+148))*samplesPerPixel);
-            const auto splitSourceSample = original.trimStartSamples + clickedTimelineSample - original.timelineStartSamples;
+            const double sourceRate = original.source ? original.source->getAudioFormatReader()->sampleRate : sampleRate;
+            const auto splitSourceSample = original.trimStartSamples + (juce::int64)((clickedTimelineSample - original.timelineStartSamples) * sourceRate / juce::jmax(1.0, sampleRate));
             if (splitSourceSample > original.trimStartSamples && splitSourceSample < original.trimEndSamples)
             {
                 auto reader = std::unique_ptr<juce::AudioFormatReader>(formats.createReaderFor(original.file));
@@ -789,7 +792,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
                     right->colour = original.colour.brighter(0.12f); right->peaks = original.peaks;
                     right->gain = original.gain; right->pan = original.pan; right->mute = original.mute; right->solo = original.solo;
                     right->trimStartSamples = splitSourceSample; right->trimEndSamples = original.trimEndSamples;
-                    right->timelineStartSamples = original.timelineStartSamples + (splitSourceSample-original.trimStartSamples);
+                    right->timelineStartSamples = original.timelineStartSamples + (juce::int64)((splitSourceSample-original.trimStartSamples)*sampleRate/juce::jmax(1.0, sourceRate));
                     const double sourceRate = reader->sampleRate;
                     right->source = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
                     right->transport.setSource(right->source.get(), 0, nullptr, sourceRate);
@@ -808,7 +811,8 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             auto& track = *tracks[(size_t)index];
             const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, timelineArea.getWidth()-148);
             const int clipLeft = timelineArea.getX()+148+(int)(track.timelineStartSamples/samplesPerPixel);
-            const int clipRight = clipLeft+(int)((track.trimEndSamples-track.trimStartSamples)/samplesPerPixel);
+            const double sourceRate = track.source ? track.source->getAudioFormatReader()->sampleRate : sampleRate;
+            const int clipRight = clipLeft+(int)(((track.trimEndSamples-track.trimStartSamples)*sampleRate/juce::jmax(1.0,sourceRate))/samplesPerPixel);
             if (std::abs(p.x-clipLeft) <= 9) { timelineDragMode=2; timelineDragOriginal=track.trimStartSamples; }
             else if (std::abs(p.x-clipRight) <= 9) { timelineDragMode=3; timelineDragOriginal=track.trimEndSamples; }
             else { timelineDragMode=1; timelineDragOriginal=track.timelineStartSamples; }
@@ -848,10 +852,15 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
         const auto delta = (juce::int64)((e.x-timelineDragStartX)*samplesPerPixel);
         if (timelineDragMode==1)
             track.timelineStartSamples = juce::jmax((juce::int64)0, timelineDragOriginal+delta);
-        else if (timelineDragMode==2)
-            track.trimStartSamples = juce::jlimit((juce::int64)0, track.trimEndSamples-1, timelineDragOriginal+delta);
-        else if (timelineDragMode==3)
-            track.trimEndSamples = juce::jlimit(track.trimStartSamples+1, (juce::int64)track.source->getAudioFormatReader()->lengthInSamples, timelineDragOriginal+delta);
+        else if (timelineDragMode==2 || timelineDragMode==3)
+        {
+            const double sourceRate = track.source ? track.source->getAudioFormatReader()->sampleRate : sampleRate;
+            const auto sourceDelta = (juce::int64)(delta * sourceRate / juce::jmax(1.0, sampleRate));
+            if (timelineDragMode==2)
+                track.trimStartSamples = juce::jlimit((juce::int64)0, track.trimEndSamples-1, timelineDragOriginal+sourceDelta);
+            else
+                track.trimEndSamples = juce::jlimit(track.trimStartSamples+1, (juce::int64)track.source->getAudioFormatReader()->lengthInSamples, timelineDragOriginal+sourceDelta);
+        }
         track.timelineStarted=false; track.transport.stop();
         repaint(timelineArea);
         return;
