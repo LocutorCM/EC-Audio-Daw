@@ -452,6 +452,7 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
         track.pluginBypassed[(size_t)slot].store(false,std::memory_order_relaxed);
         track.pluginSelection[(size_t)slot] = 1;
         setStatus("TRACK INSERT " + juce::String(slot + 1) + " CLEARED");
+        refreshPluginSlotsForSelectedTrack();
         return;
     }
     const int index = itemId - 2;
@@ -469,6 +470,7 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
     track.pluginBypassed[(size_t)slot].store(false,std::memory_order_relaxed);
     track.pluginSelection[(size_t)slot] = itemId;
     setStatus("TRACK INSERT LOADED · " + pluginDescriptions.getReference(index).name);
+    refreshPluginSlotsForSelectedTrack();
 }
 void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  auto& t=*tracks[(size_t)i];g.setColour(i%2?juce::Colour(0xff121a25):juce::Colour(0xff151d29));g.fillRect(a);g.setColour(line);g.drawHorizontalLine(a.getBottom(),(float)a.getX(),(float)a.getRight());
