@@ -1,37 +1,46 @@
 #pragma once
 #include <JuceHeader.h>
+#include <memory>
+#include <vector>
 
-class MainComponent final : public juce::AudioAppComponent,
-                            private juce::ChangeListener
+class MainComponent final : public juce::AudioAppComponent, private juce::Timer
 {
 public:
     MainComponent();
     ~MainComponent() override;
-
-    void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
-    void getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill) override;
+    void prepareToPlay (int, double) override;
+    void getNextAudioBlock (const juce::AudioSourceChannelInfo&) override;
     void releaseResources() override;
-    void paint (juce::Graphics& g) override;
+    void paint (juce::Graphics&) override;
     void resized() override;
-
 private:
-    void changeListenerCallback (juce::ChangeBroadcaster* source) override;
-    void loadAudioFile (const juce::File& file);
-    void drawTrackLane (juce::Graphics& g, juce::Rectangle<int> area,
-                        const juce::String& name, juce::Colour colour, int index);
-    void drawMixerChannel (juce::Graphics& g, juce::Rectangle<int> area,
-                           const juce::String& name, juce::Colour colour, float level);
-
-    juce::AudioFormatManager formatManager;
-    juce::AudioTransportSource transport;
-    std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
-    juce::TextButton importButton { "IMPORT AUDIO" };
-    juce::TextButton playButton { "PLAY" };
-    juce::TextButton stopButton { "STOP" };
-    juce::TextButton recordButton { "● REC" };
-    juce::Label statusLabel;
-    juce::Label timeLabel;
-    juce::File currentFile;
-    juce::Rectangle<int> timelineBounds, mixerBounds, libraryBounds, inspectorBounds;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
+    struct Track
+    {
+        juce::File file;
+        juce::String name;
+        juce::Colour colour;
+        std::unique_ptr<juce::AudioFormatReaderSource> source;
+        juce::AudioTransportSource transport;
+        std::vector<float> peaks;
+        float gain = 0.8f, pan = 0.0f;
+        bool mute = false, solo = false;
+    };
+    void timerCallback() override;
+    void importFiles();
+    void addFile(const juce::File&);
+    void exportMix();
+    void stopAll();
+    void setStatus(const juce::String&);
+    void drawTrack(juce::Graphics&, juce::Rectangle<int>, int);
+    juce::AudioFormatManager formats;
+    std::vector<std::unique_ptr<Track>> tracks;
+    juce::AudioBuffer<float> scratch;
+    juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
+    juce::Label statusLabel, tempoLabel, brandLabel;
+    double sampleRate = 44100.0;
+    bool isPlaying = false;
+    int selectedTrack = 0;
+    juce::int64 playhead = 0;
+    juce::Rectangle<int> timelineArea, mixerArea, libraryArea, inspectorArea;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
