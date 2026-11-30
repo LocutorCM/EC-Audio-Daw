@@ -96,3 +96,56 @@ void MainComponent::paint(juce::Graphics& g){
  if(isPlaying){g.setColour(juce::Colours::white.withAlpha(.7f));int x=timeline.getX()+132+(int)(playhead/(sampleRate*16.0)*(timeline.getWidth()-145))%juce::jmax(1,timeline.getWidth()-145);g.drawVerticalLine(x,timeline.getY(),timeline.getBottom());}
 }
 void MainComponent::resized(){auto h=getLocalBounds().removeFromTop(68);h.removeFromLeft(210);importButton.setBounds(h.removeFromLeft(82).reduced(2,17));addTrackButton.setBounds(h.removeFromLeft(82).reduced(2,17));playButton.setBounds(h.removeFromLeft(39).reduced(2,15));stopButton.setBounds(h.removeFromLeft(39).reduced(2,15));recordButton.setBounds(h.removeFromLeft(39).reduced(2,15));exportButton.setBounds(h.removeFromRight(75).reduced(2,17));tempoLabel.setBounds(h.removeFromRight(245).reduced(4,17));statusLabel.setBounds(h.reduced(8,17));brandLabel.setBounds(24,7,160,24);}
+
+void MainComponent::mouseDown (const juce::MouseEvent& e)
+{
+    auto p = e.getPosition();
+    if (timelineArea.contains (p) && ! tracks.empty())
+    {
+        auto lanes = timelineArea.withTrimmedTop (38).reduced (0, 2);
+        const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
+        const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
+        selectedTrack = index;
+        const int localX = p.x - timelineArea.getX();
+        if (localX >= 132 && p.y >= lanes.getY())
+        {
+            if (localX < 174) tracks[(size_t) index]->mute = ! tracks[(size_t) index]->mute;
+            else if (localX < 215) tracks[(size_t) index]->solo = ! tracks[(size_t) index]->solo;
+        }
+        repaint();
+        return;
+    }
+
+    if (mixerArea.contains (p) && ! tracks.empty())
+    {
+        auto m = mixerArea.reduced (7).withTrimmedTop (30);
+        const int count = juce::jmin ((int) tracks.size(), 8);
+        const int channelWidth = juce::jmax (75, m.getWidth() / (count + 1));
+        const int index = (p.x - m.getX()) / channelWidth;
+        if (index >= 0 && index < count)
+        {
+            draggingMixerTrack = index;
+            selectedTrack = index;
+            mouseDrag (e);
+        }
+    }
+}
+
+void MainComponent::mouseDrag (const juce::MouseEvent& e)
+{
+    if (draggingMixerTrack < 0 || draggingMixerTrack >= (int) tracks.size())
+        return;
+    auto m = mixerArea.reduced (7).withTrimmedTop (30);
+    const int count = juce::jmin ((int) tracks.size(), 8);
+    const int channelWidth = juce::jmax (75, m.getWidth() / (count + 1));
+    const int top = m.getY() + 48;
+    const int bottom = m.getBottom() - 26;
+    const float value = juce::jlimit (0.0f, 1.0f, 1.0f - (float) (e.y - top) / (float) juce::jmax (1, bottom - top));
+    tracks[(size_t) draggingMixerTrack]->gain = value;
+    repaint (mixerArea);
+}
+
+void MainComponent::mouseUp (const juce::MouseEvent&)
+{
+    draggingMixerTrack = -1;
+}
