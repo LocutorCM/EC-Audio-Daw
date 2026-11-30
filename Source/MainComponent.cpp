@@ -5,6 +5,7 @@ const juce::Colour bg{0xff090d14}, panel{0xff111722}, panel2{0xff182231}, line{0
 const juce::Colour cyan{0xff28c7df}, blue{0xff4e8de8}, purple{0xff9865e8}, pink{0xffd653b4}, green{0xff54b98a}, amber{0xffd59a4c};
 const juce::Colour palette[]{cyan,blue,purple,pink,green,amber};
 void buttonStyle(juce::TextButton& b, juce::Colour c){b.setColour(juce::TextButton::buttonColourId,c);b.setColour(juce::TextButton::textColourOffId,juce::Colours::white);b.setColour(juce::TextButton::buttonOnColourId,c.brighter(.2f));}
+float interpolateAutomation(const std::vector<std::pair<juce::int64,float>>& points, juce::int64 position, float fallback){if(points.empty())return fallback;auto upper=std::lower_bound(points.begin(),points.end(),position,[](const auto& point,juce::int64 sample){return point.first<sample;});if(upper==points.begin())return upper->second;if(upper==points.end())return points.back().second;const auto& b=*upper;const auto& a=*(upper-1);const auto span=juce::jmax((juce::int64)1,b.first-a.first);const float fraction=(float)(position-a.first)/(float)span;return a.second+(b.second-a.second)*fraction;}
 }
 MainComponent::MainComponent(){
  formats.registerBasicFormats();
@@ -15,6 +16,15 @@ MainComponent::MainComponent(){
  addAndMakeVisible(statusLabel);addAndMakeVisible(tempoLabel);addAndMakeVisible(brandLabel);
  addAndMakeVisible(scanPluginsButton);addAndMakeVisible(pluginCountLabel);
  addAndMakeVisible(auxBusSelector); addAndMakeVisible(auxSendSlider); addAndMakeVisible(auxSendLabel);
+ addAndMakeVisible(fadeInSlider); addAndMakeVisible(fadeOutSlider); addAndMakeVisible(fadeInLabel); addAndMakeVisible(fadeOutLabel);
+ fadeInSlider.setRange(0.0,10.0,0.05); fadeOutSlider.setRange(0.0,10.0,0.05);
+ fadeInSlider.setSliderStyle(juce::Slider::LinearHorizontal); fadeOutSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+ fadeInSlider.setTextBoxStyle(juce::Slider::TextBoxRight,false,42,18); fadeOutSlider.setTextBoxStyle(juce::Slider::TextBoxRight,false,42,18);
+ fadeInSlider.onValueChange=[this]{if(juce::isPositiveAndBelow(selectedTrack,(int)tracks.size()))tracks[(size_t)selectedTrack]->fadeInSamples=(juce::int64)(fadeInSlider.getValue()*sampleRate);};
+ fadeOutSlider.onValueChange=[this]{if(juce::isPositiveAndBelow(selectedTrack,(int)tracks.size()))tracks[(size_t)selectedTrack]->fadeOutSamples=(juce::int64)(fadeOutSlider.getValue()*sampleRate);};
+ fadeInLabel.setText("FADE IN",juce::dontSendNotification); fadeOutLabel.setText("FADE OUT",juce::dontSendNotification);
+ fadeInLabel.setColour(juce::Label::textColourId,muted); fadeOutLabel.setColour(juce::Label::textColourId,muted);
+ fadeInLabel.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold"))); fadeOutLabel.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold")));
  addAndMakeVisible(masterLimiterButton); addAndMakeVisible(masterCeilingSlider); addAndMakeVisible(masterMeterLabel);
  auxBusSelector.addItem("NO AUX SEND", 1);
  for (int i=0;i<4;++i) auxBusSelector.addItem("AUX RETURN " + juce::String(i+1), i+2);
@@ -108,25 +118,10 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  const int trackSamples = (int)juce::jmin((juce::int64)info.numSamples, t->timelineStartSamples + clipLength - playhead);
  t->transport.getNextAudioBlock({&scratch,0,trackSamples});
  { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(size_t slot=0;slot<t->plugins.size();++slot) if(t->plugins[slot] && !t->pluginBypassed[slot].load(std::memory_order_relaxed)) t->plugins[slot]->processBlock(scratch,midi); }
- float automatedGain = t->gain;
- if (!t->gainAutomation.empty())
- {
-     const auto position = playhead;
-     auto upper = std::lower_bound(t->gainAutomation.begin(), t->gainAutomation.end(), position,
-         [](const auto& point, juce::int64 sample) { return point.first < sample; });
-     if (upper == t->gainAutomation.begin()) automatedGain *= upper->second;
-     else if (upper == t->gainAutomation.end()) automatedGain *= t->gainAutomation.back().second;
-     else {
-         const auto& b = *upper; const auto& a = *(upper - 1);
-         const auto span = juce::jmax((juce::int64)1, b.first - a.first);
-         const auto fraction = (float)(position - a.first) / (float)span;
-         automatedGain *= a.second + (b.second - a.second) * fraction;
-     }
- }
- float l=automatedGain*(t->pan>0?1.0f-t->pan:1.0f),r=automatedGain*(t->pan<0?1.0f+t->pan:1.0f);
- if(t->auxBus>0 && t->auxBus<=4 && t->auxSend>0.0f){auto& aux=auxBuffers[(size_t)(t->auxBus-1)];aux.addFrom(0,0,scratch,0,0,trackSamples,l*t->auxSend);if(aux.getNumChannels()>1 && scratch.getNumChannels()>1)aux.addFrom(1,0,scratch,1,0,trackSamples,r*t->auxSend);}
- if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,trackSamples,l);
- if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,trackSamples,r);}
+ for(int i=0;i<trackSamples;++i){const auto position=playhead+i;const auto clipOffset=position-t->timelineStartSamples;const float gain=t->gain*interpolateAutomation(t->gainAutomation,position,1.0f);const float pan=juce::jlimit(-1.0f,1.0f,interpolateAutomation(t->panAutomation,position,t->pan));float envelope=1.0f;if(t->fadeInSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)clipOffset/(float)t->fadeInSamples));if(t->fadeOutSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)(clipLength-clipOffset)/(float)t->fadeOutSamples));const float leftGain=gain*envelope*(pan>0?1.0f-pan:1.0f),rightGain=gain*envelope*(pan<0?1.0f+pan:1.0f);scratch.setSample(0,i,scratch.getSample(0,i)*leftGain);if(scratch.getNumChannels()>1)scratch.setSample(1,i,scratch.getSample(1,i)*rightGain);}
+ if(t->auxBus>0 && t->auxBus<=4 && t->auxSend>0.0f){auto& aux=auxBuffers[(size_t)(t->auxBus-1)];aux.addFrom(0,0,scratch,0,0,trackSamples,t->auxSend);if(aux.getNumChannels()>1 && scratch.getNumChannels()>1)aux.addFrom(1,0,scratch,1,0,trackSamples,t->auxSend);}
+ if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,trackSamples);
+ if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,trackSamples);}
  for(size_t bus=0;bus<auxBuffers.size();++bus){if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,auxBuffers[bus],0,0,info.numSamples,auxReturnGain[bus]);if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,auxBuffers[bus],1,0,info.numSamples,auxReturnGain[bus]);}
  info.buffer->applyGain(info.startSample,info.numSamples,.85f);
  if(masterLimiterEnabled.load(std::memory_order_relaxed)){masterLimiter.setThreshold(masterCeilingDb.load(std::memory_order_relaxed));juce::dsp::AudioBlock<float> masterBlock(*info.buffer);auto activeBlock=masterBlock.getSubBlock((size_t)info.startSample,(size_t)info.numSamples);juce::dsp::ProcessContextReplacing<float> masterContext(activeBlock);masterLimiter.process(masterContext);}
@@ -260,18 +255,7 @@ void MainComponent::exportMix(){
   std::vector<std::unique_ptr<juce::AudioFormatReaderSource>> src;std::vector<std::unique_ptr<juce::AudioTransportSource>> players;std::vector<int> trackIndices;juce::int64 longest=0;
   for(auto& t:tracks){std::unique_ptr<juce::AudioFormatReader> rd(formats.createReaderFor(t->file));if(!rd)continue;const auto clipProjectLength=(juce::int64)((t->trimEndSamples-t->trimStartSamples)*outRate/rd->sampleRate);longest=juce::jmax(longest,t->timelineStartSamples+clipProjectLength);auto s=std::make_unique<juce::AudioFormatReaderSource>(rd.release(),true);auto p=std::make_unique<juce::AudioTransportSource>();auto rate=s->getAudioFormatReader()->sampleRate;p->setSource(s.get(),0,nullptr,rate);p->prepareToPlay(block,outRate);src.push_back(std::move(s));players.push_back(std::move(p));trackIndices.push_back((int)(&t-&tracks[0]));}
   juce::AudioBuffer<float> mix(2,block),tmp(2,block);std::array<juce::AudioBuffer<float>,4> exportAux;for(auto& aux:exportAux)aux.setSize(2,block);juce::dsp::Limiter<float> exportLimiter;juce::dsp::ProcessSpec exportSpec{outRate,(juce::uint32)block,2};exportLimiter.prepare(exportSpec);exportLimiter.setRelease(100.0f);exportLimiter.setThreshold(masterCeilingDb.load(std::memory_order_relaxed));bool anySolo=false;for(auto& t:tracks)anySolo|=t->solo;
-  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(auto& aux:exportAux)aux.clear(0,n);for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;const double sourceRate=src[i]->getAudioFormatReader()->sampleRate;const juce::int64 clipProjectLength=(juce::int64)((t.trimEndSamples-t.trimStartSamples)*outRate/juce::jmax(1.0,sourceRate));if(pos<t.timelineStartSamples||pos>=t.timelineStartSamples+clipProjectLength)continue;const int destinationOffset=(int)juce::jmax((juce::int64)0,t.timelineStartSamples-pos);const int clipSamples=(int)juce::jmin((juce::int64)(n-destinationOffset),t.timelineStartSamples+clipProjectLength-pos);if(clipSamples<=0)continue;players[i]->setPosition((double)t.trimStartSamples/sourceRate+(double)(pos+destinationOffset-t.timelineStartSamples)/outRate);tmp.clear();players[i]->getNextAudioBlock({&tmp,0,clipSamples});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(size_t slot=0;slot<t.plugins.size();++slot)if(t.plugins[slot]&&!t.pluginBypassed[slot].load(std::memory_order_relaxed))t.plugins[slot]->processBlock(tmp,midi);}float exportGain = t.gain;
-      if (!t.gainAutomation.empty())
-      {
-          const auto position = pos;
-          auto upper = std::lower_bound(t.gainAutomation.begin(), t.gainAutomation.end(), position,
-              [](const auto& point, juce::int64 sample) { return point.first < sample; });
-          if (upper == t.gainAutomation.begin()) exportGain *= upper->second;
-          else if (upper == t.gainAutomation.end()) exportGain *= t.gainAutomation.back().second;
-          else { const auto& b=*upper; const auto& a=*(upper-1); const auto span=juce::jmax((juce::int64)1,b.first-a.first);
-              const float fraction=(float)(position-a.first)/(float)span; exportGain*=a.second+(b.second-a.second)*fraction; }
-      }
-      const float leftGain=exportGain*(t.pan>0?1-t.pan:1),rightGain=exportGain*(t.pan<0?1+t.pan:1);mix.addFrom(0,destinationOffset,tmp,0,0,clipSamples,leftGain);mix.addFrom(1,destinationOffset,tmp,1,0,clipSamples,rightGain);if(t.auxBus>0&&t.auxBus<=4&&t.auxSend>0.0f){auto& aux=exportAux[(size_t)(t.auxBus-1)];aux.addFrom(0,destinationOffset,tmp,0,0,clipSamples,leftGain*t.auxSend);aux.addFrom(1,destinationOffset,tmp,1,0,clipSamples,rightGain*t.auxSend);}}for(size_t bus=0;bus<exportAux.size();++bus){mix.addFrom(0,0,exportAux[bus],0,0,n,auxReturnGain[bus]);mix.addFrom(1,0,exportAux[bus],1,0,n,auxReturnGain[bus]);}mix.applyGain(0,n,.85f);if(masterLimiterEnabled.load(std::memory_order_relaxed)){juce::dsp::AudioBlock<float> blockView(mix);auto active=blockView.getSubBlock(0,(size_t)n);juce::dsp::ProcessContextReplacing<float> context(active);exportLimiter.process(context);}writer->writeFromAudioSampleBuffer(mix,0,n);}
+  for(juce::int64 pos=0;pos<longest;pos+=block){int n=(int)juce::jmin((juce::int64)block,longest-pos);mix.clear();for(auto& aux:exportAux)aux.clear(0,n);for(size_t i=0;i<players.size();++i){auto& t=*tracks[(size_t)trackIndices[i]];if(t.mute||(anySolo&&!t.solo))continue;const double sourceRate=src[i]->getAudioFormatReader()->sampleRate;const juce::int64 clipProjectLength=(juce::int64)((t.trimEndSamples-t.trimStartSamples)*outRate/juce::jmax(1.0,sourceRate));if(pos<t.timelineStartSamples||pos>=t.timelineStartSamples+clipProjectLength)continue;const int destinationOffset=(int)juce::jmax((juce::int64)0,t.timelineStartSamples-pos);const int clipSamples=(int)juce::jmin((juce::int64)(n-destinationOffset),t.timelineStartSamples+clipProjectLength-pos);if(clipSamples<=0)continue;players[i]->setPosition((double)t.trimStartSamples/sourceRate+(double)(pos+destinationOffset-t.timelineStartSamples)/outRate);tmp.clear();players[i]->getNextAudioBlock({&tmp,0,clipSamples});{const juce::ScopedLock lock(pluginLock);juce::MidiBuffer midi;for(size_t slot=0;slot<t.plugins.size();++slot)if(t.plugins[slot]&&!t.pluginBypassed[slot].load(std::memory_order_relaxed))t.plugins[slot]->processBlock(tmp,midi);}for(int i=0;i<clipSamples;++i){const auto position=pos+destinationOffset+i;const auto clipOffset=position-t.timelineStartSamples;const float gain=t.gain*interpolateAutomation(t.gainAutomation,position,1.0f);const float pan=juce::jlimit(-1.0f,1.0f,interpolateAutomation(t.panAutomation,position,t.pan));float envelope=1.0f;if(t.fadeInSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)clipOffset/(float)t.fadeInSamples));if(t.fadeOutSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)(clipProjectLength-clipOffset)/(float)t.fadeOutSamples));tmp.setSample(0,i,tmp.getSample(0,i)*gain*envelope*(pan>0?1.0f-pan:1.0f));tmp.setSample(1,i,tmp.getSample(1,i)*gain*envelope*(pan<0?1.0f+pan:1.0f));}mix.addFrom(0,destinationOffset,tmp,0,0,clipSamples);mix.addFrom(1,destinationOffset,tmp,1,0,clipSamples);if(t.auxBus>0&&t.auxBus<=4&&t.auxSend>0.0f){auto& aux=exportAux[(size_t)(t.auxBus-1)];aux.addFrom(0,destinationOffset,tmp,0,0,clipSamples,t.auxSend);aux.addFrom(1,destinationOffset,tmp,1,0,clipSamples,t.auxSend);}}for(size_t bus=0;bus<exportAux.size();++bus){mix.addFrom(0,0,exportAux[bus],0,0,n,auxReturnGain[bus]);mix.addFrom(1,0,exportAux[bus],1,0,n,auxReturnGain[bus]);}mix.applyGain(0,n,.85f);if(masterLimiterEnabled.load(std::memory_order_relaxed)){juce::dsp::AudioBlock<float> blockView(mix);auto active=blockView.getSubBlock(0,(size_t)n);juce::dsp::ProcessContextReplacing<float> context(active);exportLimiter.process(context);}writer->writeFromAudioSampleBuffer(mix,0,n);}
   writer.reset();setStatus("EXPORTED  ·  "+file.getFileName());
  });
 }
@@ -326,6 +310,11 @@ void MainComponent::saveSession()
             object->setProperty("solo", track->solo);
             object->setProperty("auxBus", track->auxBus);
             object->setProperty("auxSend", track->auxSend);
+            object->setProperty("fadeInSamples", (juce::int64)track->fadeInSamples);
+            object->setProperty("fadeOutSamples", (juce::int64)track->fadeOutSamples);
+            juce::Array<juce::var> panAutomation;
+            for (const auto& point : track->panAutomation) { juce::var p(new juce::DynamicObject()); p.getDynamicObject()->setProperty("sample",(juce::int64)point.first); p.getDynamicObject()->setProperty("value",point.second); panAutomation.add(p); }
+            object->setProperty("panAutomation",juce::var(panAutomation));
             object->setProperty("timelineStart", (juce::int64)track->timelineStartSamples);
             object->setProperty("trimStart", (juce::int64)track->trimStartSamples);
             object->setProperty("trimEnd", (juce::int64)track->trimEndSamples);
@@ -408,6 +397,9 @@ void MainComponent::loadSession()
                 track.solo = (bool)object->getProperty("solo");
                 track.auxBus = juce::jlimit(0,4,(int)object->getProperty("auxBus"));
                 track.auxSend = juce::jlimit(0.0f,1.0f,(float)object->getProperty("auxSend"));
+                track.fadeInSamples = juce::jmax((juce::int64)0,(juce::int64)object->getProperty("fadeInSamples"));
+                track.fadeOutSamples = juce::jmax((juce::int64)0,(juce::int64)object->getProperty("fadeOutSamples"));
+                auto panPoints = object->getProperty("panAutomation"); if(auto* points=panPoints.getArray())for(const auto& point:*points)if(auto* p=point.getDynamicObject())track.panAutomation.emplace_back((juce::int64)p->getProperty("sample"),juce::jlimit(-1.0f,1.0f,(float)p->getProperty("value")));
                 track.timelineStartSamples = juce::jmax((juce::int64)0, (juce::int64)object->getProperty("timelineStart"));
                 track.trimStartSamples = juce::jmax((juce::int64)0, (juce::int64)object->getProperty("trimStart"));
                 track.trimEndSamples = juce::jlimit(track.trimStartSamples + 1, track.trimEndSamples, (juce::int64)object->getProperty("trimEnd"));
@@ -454,7 +446,7 @@ void MainComponent::loadSession()
 }
 void MainComponent::timerCallback(){if(isPlaying)repaint(timelineArea);masterMeterLabel.setText("PEAK "+juce::String(masterPeakDb.load(std::memory_order_relaxed),1)+" dB",juce::dontSendNotification);}
 
-void MainComponent::refreshTrackAuxControls(){if(!juce::isPositiveAndBelow(selectedTrack,(int)tracks.size())){auxBusSelector.setSelectedId(1,juce::dontSendNotification);auxSendSlider.setValue(0.0,juce::dontSendNotification);return;}const auto& t=*tracks[(size_t)selectedTrack];auxBusSelector.setSelectedId(t.auxBus+1,juce::dontSendNotification);auxSendSlider.setValue(t.auxSend,juce::dontSendNotification);}
+void MainComponent::refreshTrackAuxControls(){if(!juce::isPositiveAndBelow(selectedTrack,(int)tracks.size())){auxBusSelector.setSelectedId(1,juce::dontSendNotification);auxSendSlider.setValue(0.0,juce::dontSendNotification);fadeInSlider.setValue(0.0,juce::dontSendNotification);fadeOutSlider.setValue(0.0,juce::dontSendNotification);return;}const auto& t=*tracks[(size_t)selectedTrack];auxBusSelector.setSelectedId(t.auxBus+1,juce::dontSendNotification);auxSendSlider.setValue(t.auxSend,juce::dontSendNotification);fadeInSlider.setValue((double)t.fadeInSamples/juce::jmax(1.0,sampleRate),juce::dontSendNotification);fadeOutSlider.setValue((double)t.fadeOutSamples/juce::jmax(1.0,sampleRate),juce::dontSendNotification);}
 
 void MainComponent::scanPlugins()
 {
@@ -543,6 +535,8 @@ void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
   g.setColour(t.colour.withAlpha(.13f));g.fillRoundedRectangle(clip.toFloat(),3);g.setColour(t.colour.withAlpha(.9f));
  if(!t.peaks.empty()){int mid=clip.getCentreY();float scale=clip.getHeight()*.44f;for(int x=clip.getX()+2;x<clip.getRight()-2;++x){auto k=(size_t)juce::jlimit(0,(int)t.peaks.size()-1,(int)((double)(x-clip.getX())/juce::jmax(1,clip.getWidth())*t.peaks.size()));float h=juce::jmax(1.0f,t.peaks[k]*scale);g.drawVerticalLine(x,mid-h,mid+h);}}
  g.setColour(t.colour.withAlpha(.8f));g.drawRoundedRectangle(clip.toFloat(),3,1);
+ if(t.fadeInSamples>0){const int fadeWidth=juce::jlimit(0,clip.getWidth(),(int)((double)t.fadeInSamples/(sampleRate*16.0)*clip.getWidth()));juce::Path fade;fade.startNewSubPath((float)clip.getX(),(float)clip.getBottom());fade.lineTo((float)(clip.getX()+fadeWidth),(float)clip.getY());fade.lineTo((float)clip.getX(),(float)clip.getY());fade.closeSubPath();g.setColour(cyan.withAlpha(0.18f));g.fillPath(fade);g.setColour(cyan.withAlpha(0.85f));g.strokePath(fade,juce::PathStrokeType(1.2f));}
+ if(t.fadeOutSamples>0){const int fadeWidth=juce::jlimit(0,clip.getWidth(),(int)((double)t.fadeOutSamples/(sampleRate*16.0)*clip.getWidth()));juce::Path fade;fade.startNewSubPath((float)clip.getRight(),(float)clip.getBottom());fade.lineTo((float)(clip.getRight()-fadeWidth),(float)clip.getY());fade.lineTo((float)clip.getRight(),(float)clip.getY());fade.closeSubPath();g.setColour(purple.withAlpha(0.18f));g.fillPath(fade);g.setColour(purple.withAlpha(0.85f));g.strokePath(fade,juce::PathStrokeType(1.2f));}
   g.setColour(juce::Colours::white.withAlpha(.8f));
   g.fillRect(clip.getX(), clip.getY(), 3, clip.getHeight());
   g.fillRect(clip.getRight()-3, clip.getY(), 3, clip.getHeight());
@@ -829,7 +823,12 @@ void MainComponent::resized()
     auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+168,inspector.getWidth()-24,24);
     auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+194,70,18);
     auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+192,inspector.getWidth()-94,22);
-    auto slots = inspector.withTrimmedTop(222).reduced(11,0);
+    fadeInLabel.setBounds(inspector.getX()+13,inspector.getY()+168,58,18); fadeInSlider.setBounds(inspector.getX()+72,inspector.getY()+166,inspector.getWidth()-84,22);
+    fadeOutLabel.setBounds(inspector.getX()+13,inspector.getY()+192,58,18); fadeOutSlider.setBounds(inspector.getX()+72,inspector.getY()+190,inspector.getWidth()-84,22);
+    auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+216,inspector.getWidth()-24,24);
+    auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+242,70,18);
+    auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+240,inspector.getWidth()-94,22);
+    auto slots = inspector.withTrimmedTop(270).reduced(11,0);
     const int slotHeight = juce::jmax(27,slots.getHeight()/10);
     for (int i=0;i<10;++i)
     {
@@ -860,9 +859,8 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
                               / juce::jmax(1,timelineArea.getWidth()-148);
             const float value = juce::jlimit(0.0f,1.5f,
                 1.0f-(float)(p.y-lanes.getY())/(float)juce::jmax(1,laneHeight));
-            points.emplace_back(sample,value);
-            std::sort(points.begin(),points.end(),[](const auto& a,const auto& b){return a.first<b.first;});
-            setStatus("GAIN AUTOMATION POINT ADDED · ALT-CLICK");
+            if(e.mods.isShiftDown()){auto& panPoints=tracks[(size_t)index]->panAutomation;const float panValue=juce::jlimit(-1.0f,1.0f,1.0f-2.0f*(float)(p.y-lanes.getY())/(float)juce::jmax(1,laneHeight));panPoints.emplace_back(sample,panValue);std::sort(panPoints.begin(),panPoints.end(),[](const auto& a,const auto& b){return a.first<b.first;});setStatus("PAN AUTOMATION POINT ADDED · ALT-SHIFT-CLICK");}
+            else{points.emplace_back(sample,value);std::sort(points.begin(),points.end(),[](const auto& a,const auto& b){return a.first<b.first;});setStatus("GAIN AUTOMATION POINT ADDED · ALT-CLICK");}
             repaint();
             return;
         }
@@ -911,7 +909,8 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
             if (p.x < clipLeft-2 || p.x > clipRight+2) { repaint(); return; }
             if (std::abs(p.x-clipLeft) <= 9) { timelineDragMode=2; timelineDragOriginal=track.trimStartSamples; }
             else if (std::abs(p.x-clipRight) <= 9) { timelineDragMode=3; timelineDragOriginal=track.trimEndSamples; }
-            else { timelineDragMode=1; timelineDragOriginal=track.timelineStartSamples; }
+            else if(e.mods.isAltDown()){timelineDragMode=4;timelineDragOriginal=track.trimStartSamples;timelineDragOriginalEnd=track.trimEndSamples;setStatus("SLIP EDIT · ALT-DRAG CLIP CONTENT");}
+            else { timelineDragMode=1;timelineDragOriginal=track.timelineStartSamples; }
             timelineDragTrack=index; timelineDragStartX=p.x;
             setStatus(timelineDragMode==1 ? "MOVE CLIP · DRAG" : "TRIM CLIP EDGE · DRAG");
         }
@@ -948,8 +947,16 @@ void MainComponent::mouseDrag (const juce::MouseEvent& e)
         const auto delta = (juce::int64)((e.x-timelineDragStartX)*samplesPerPixel);
         if (timelineDragMode==1)
             track.timelineStartSamples = juce::jmax((juce::int64)0, timelineDragOriginal+delta);
-        else if (timelineDragMode==2 || timelineDragMode==3)
+        else if (timelineDragMode==4)
         {
+            const double sourceRate=track.source?track.source->getAudioFormatReader()->sampleRate:sampleRate;
+            const auto sourceDelta=(juce::int64)(delta*sourceRate/juce::jmax(1.0,sampleRate));
+            const auto length=timelineDragOriginalEnd-timelineDragOriginal;
+            const auto maxStart=track.source?track.source->getAudioFormatReader()->lengthInSamples-length:timelineDragOriginal;
+            track.trimStartSamples=juce::jlimit((juce::int64)0,maxStart,timelineDragOriginal+sourceDelta);
+            track.trimEndSamples=track.trimStartSamples+length;
+        }
+        else if (timelineDragMode==2 || timelineDragMode==3)
             const double sourceRate = track.source ? track.source->getAudioFormatReader()->sampleRate : sampleRate;
             const auto sourceDelta = (juce::int64)(delta * sourceRate / juce::jmax(1.0, sampleRate));
             if (timelineDragMode==2)

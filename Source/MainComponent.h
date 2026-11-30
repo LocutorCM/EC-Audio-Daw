@@ -75,6 +75,8 @@ private:
         juce::AudioTransportSource transport;
         std::vector<float> peaks;
         std::vector<std::pair<juce::int64, float>> gainAutomation;
+        std::vector<std::pair<juce::int64, float>> panAutomation;
+        juce::int64 fadeInSamples = 0, fadeOutSamples = 0;
         int auxBus = 0;
         float auxSend = 0.0f;
         juce::int64 timelineStartSamples = 0, trimStartSamples = 0, trimEndSamples = 0;
@@ -125,8 +127,8 @@ private:
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
     juce::ComboBox auxBusSelector;
-    juce::Slider auxSendSlider, masterCeilingSlider;
-    juce::Label auxSendLabel, masterMeterLabel;
+    juce::Slider auxSendSlider, masterCeilingSlider, fadeInSlider, fadeOutSlider;
+    juce::Label auxSendLabel, masterMeterLabel, fadeInLabel, fadeOutLabel;
     juce::TextButton masterLimiterButton { "LIMITER ON" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
     std::array<std::unique_ptr<juce::TextButton>, 10> pluginEditButtons;
@@ -143,7 +145,7 @@ private:
     int selectedTrack = 0;
     int draggingMixerTrack = -1;
     int timelineDragTrack = -1, timelineDragMode = 0, timelineDragStartX = 0;
-    juce::int64 timelineDragOriginal = 0;
+    juce::int64 timelineDragOriginal = 0, timelineDragOriginalEnd = 0;
     juce::int64 playhead = 0;
     juce::Rectangle<int> timelineArea, mixerArea, libraryArea, inspectorArea;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
