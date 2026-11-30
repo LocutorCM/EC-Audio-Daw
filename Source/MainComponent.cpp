@@ -49,7 +49,7 @@ MainComponent::MainComponent(){
  setAudioChannels(2,2);
  deviceManager.addAudioCallback(&inputCaptureCallback);setSize(1600,980);startTimerHz(24);grabKeyboardFocus();
 }
-MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);for(auto& writer:inputCaptureCallback.channelWriters)writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();for(auto& writer:channelRecordingWriters)writer.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();for(auto& w:pluginWindows)w.reset();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
+MainComponent::~MainComponent(){activeRecordingWriter.store(nullptr);inputCaptureCallback.writer.store(nullptr);for(auto& writer:inputCaptureCallback.channelWriters)writer.store(nullptr);deviceManager.removeAudioCallback(&inputCaptureCallback);recordingWriter.reset();inputRecordingWriter.reset();for(auto& writer:channelRecordingWriters)writer.reset();recordingThread.stopThread(2000);audioSettingsWindow.reset();stopTimer();shutdownAudio();stopAll();for(auto& t:tracks){t->transport.setSource(nullptr);t->source.reset();}}
 void MainComponent::prepareToPlay(int block,double rate){sampleRate=rate;scratch.setSize(2,block);for(auto& t:tracks)t->transport.prepareToPlay(block,rate);}
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  info.clearActiveBufferRegion();bool solo=false;for(auto& t:tracks)solo|=t->solo;
@@ -422,8 +422,8 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
         return;
     }
     const juce::ScopedLock lock(pluginLock);
-    pluginWindows[(size_t)slot].reset();
     auto& track = *tracks[(size_t)selectedTrack];
+    track.pluginWindows[(size_t)slot].reset();
     if (itemId <= 1)
     {
         track.plugins[(size_t)slot].reset();
@@ -894,43 +894,36 @@ void MainComponent::mouseUp (const juce::MouseEvent&)
 
 void MainComponent::openPluginEditor(int slot)
 {
-    if (!juce::isPositiveAndBelow(slot, 10))
-        return;
-    if (!juce::isPositiveAndBelow(selectedTrack, (int)tracks.size())) { setStatus("SELECT A TRACK FIRST"); return; }
+    if (!juce::isPositiveAndBelow(slot, 10)) return;
+    if (!juce::isPositiveAndBelow(selectedTrack, (int)tracks.size()))
+    { setStatus("SELECT A TRACK FIRST"); return; }
+
     const juce::ScopedLock lock(pluginLock);
-    auto& plugin = tracks[(size_t)selectedTrack]->plugins[(size_t)slot];
+    auto& track = *tracks[(size_t)selectedTrack];
+    auto& plugin = track.plugins[(size_t)slot];
+    auto& editorWindow = track.pluginWindows[(size_t)slot];
     if (!plugin)
-    {
-        setStatus("LOAD A PLUGIN IN INSERT " + juce::String(slot + 1) + " FIRST");
-        return;
-    }
-    if (pluginWindows[(size_t)slot])
-    {
-        pluginWindows[(size_t)slot]->setVisible(true);
-        pluginWindows[(size_t)slot]->toFront(true);
-        return;
-    }
+    { setStatus("LOAD A PLUGIN IN INSERT " + juce::String(slot + 1) + " FIRST"); return; }
+    if (editorWindow)
+    { editorWindow->setVisible(true); editorWindow->toFront(true); return; }
     if (!plugin->hasEditor())
-    {
-        setStatus("THIS PLUGIN DOES NOT PROVIDE AN EDITOR");
-        return;
-    }
+    { setStatus("THIS PLUGIN DOES NOT PROVIDE AN EDITOR"); return; }
+
     auto* editor = plugin->createEditorIfNeeded();
     if (editor == nullptr)
-    {
-        setStatus("PLUGIN EDITOR COULD NOT BE CREATED");
-        return;
-    }
+    { setStatus("PLUGIN EDITOR COULD NOT BE CREATED"); return; }
+
     auto window = std::make_unique<juce::DocumentWindow>(
-        plugin->getName(), juce::Colour(0xff101824), juce::DocumentWindow::closeButton);
+        track.name + " · " + plugin->getName(), juce::Colour(0xff101824),
+        juce::DocumentWindow::closeButton);
     window->setUsingNativeTitleBar(true);
     window->setResizable(true, true);
     window->setContentOwned(editor, true);
     window->centreWithSize(juce::jmax(420, editor->getWidth()), juce::jmax(300, editor->getHeight()));
     window->setVisible(true);
     window->toFront(true);
-    pluginWindows[(size_t)slot] = std::move(window);
-    setStatus("PLUGIN EDITOR OPEN · " + plugin->getName());
+    editorWindow = std::move(window);
+    setStatus("PLUGIN EDITOR OPEN · " + track.name + " · INSERT " + juce::String(slot + 1));
 }
 
 void MainComponent::removeSelectedTrack()
@@ -992,7 +985,6 @@ void MainComponent::refreshPluginSlotsForSelectedTrack()
 {
     for (int i = 0; i < 10; ++i)
     {
-        pluginWindows[(size_t)i].reset();
         const int selection = juce::isPositiveAndBelow(selectedTrack, (int)tracks.size())
             ? tracks[(size_t)selectedTrack]->pluginSelection[(size_t)i] : 1;
         pluginSlots[(size_t)i]->setSelectedId(selection, juce::dontSendNotification);
