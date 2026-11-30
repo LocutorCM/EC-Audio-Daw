@@ -993,7 +993,6 @@ void MainComponent::movePluginSlot(int slot, int direction)
     const juce::ScopedLock lock(pluginLock);
     auto& track = *tracks[(size_t)selectedTrack];
     if (!track.plugins[(size_t)slot]) return;
-    if (track.plugins[(size_t)target]) return;
     std::swap(track.plugins[(size_t)slot],track.plugins[(size_t)target]);
     std::swap(track.pluginWindows[(size_t)slot],track.pluginWindows[(size_t)target]);
     std::swap(track.pluginSelection[(size_t)slot],track.pluginSelection[(size_t)target]);
