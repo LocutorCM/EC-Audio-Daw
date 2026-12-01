@@ -616,7 +616,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("Q-Referencia:  ▪       Modo Flex: No",48,260,280,16,juce::Justification::centredLeft);
     // Neon dual channel strips.
     auto strip=[&](int x,int width,const juce::String& name,bool master,juce::Colour accent){
-        auto r=juce::Rectangle<int>(x,304,width,juce::jmax(170,H-314));
+        auto r=juce::Rectangle<int>(x,304,width,360);
         g.setColour(panel);g.fillRoundedRectangle(r.toFloat(),7.0f);g.setColour(violet.withAlpha(.8f));g.drawRoundedRectangle(r.toFloat(),7.0f,1.0f);
         g.setColour(white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
         g.drawText(master?"STEREO OUT":"7   ⚙",r.getX()+6,r.getY()+5,r.getWidth()-12,16,juce::Justification::centred);
@@ -638,7 +638,7 @@ void MainComponent::paint(juce::Graphics& g)
     };
     strip(12,156,"Audio 1",false,neonGreen);strip(180,156,"Stereo Out",true,cyan);
     // Keep native plugin controls in the lower inspector area.
-    g.setColour(cyan);g.setFont(8.5f);g.drawText("AUDIO FX  /  AU - VST3 INSERTS",12,H-21,320,13,juce::Justification::centredLeft);
+    g.setColour(cyan);g.setFont(8.5f);g.drawText("AUDIO FX  /  AU - VST3 INSERTS",12,674,320,13,juce::Justification::centredLeft);
     // Central arrangement header and ruler.
     g.setColour(juce::Colour(0xff10101c));g.fillRect(center);
     g.setColour(panel2);g.fillRect(center.getX(),center.getY(),center.getWidth(),36);
@@ -680,81 +680,43 @@ void MainComponent::paint(juce::Graphics& g)
 }
 void MainComponent::resized()
 {
-    auto header = getLocalBounds().removeFromTop(128);
-    auto top = header.removeFromTop(54).reduced(0, 5);
-    top.removeFromLeft(190);
-    importButton.setBounds(top.removeFromLeft(68).reduced(2,2));
-    addTrackButton.setBounds(top.removeFromLeft(66).reduced(2,2));
-    saveSessionButton.setBounds(top.removeFromLeft(58).reduced(2,2));
-    loadSessionButton.setBounds(top.removeFromLeft(58).reduced(2,2));
-    playButton.setButtonText("PLAY");
-    stopButton.setButtonText("STOP");
-    recordButton.setButtonText("REC");
-    playButton.setBounds(top.removeFromLeft(48).reduced(2,2));
-    stopButton.setBounds(top.removeFromLeft(48).reduced(2,2));
-    recordButton.setBounds(top.removeFromLeft(48).reduced(2,2));
-    exportButton.setBounds(top.removeFromRight(70).reduced(2,2));
-    audioSettingsButton.setBounds(top.removeFromRight(88).reduced(2,2));
-    inputMonitorButton.setBounds(top.removeFromRight(92).reduced(2,2));
-    punchInButton.setBounds(top.removeFromRight(82).reduced(2,2));
+    // Header transport controls are positioned over the matching visual controls.
+    importButton.setBounds(12,90,1,1); addTrackButton.setBounds(12,90,1,1);
+    saveSessionButton.setBounds(12,90,1,1); loadSessionButton.setBounds(12,90,1,1);
+    playButton.setButtonText("▶"); playButton.setBounds(264,19,34,30);
+    stopButton.setButtonText("■"); stopButton.setBounds(226,19,34,30);
+    recordButton.setButtonText("●"); recordButton.setBounds(302,19,34,30);
+    punchInButton.setBounds(12,90,1,1); inputMonitorButton.setBounds(12,90,1,1);
+    audioSettingsButton.setBounds(12,90,1,1); exportButton.setBounds(12,90,1,1);
+    masterLimiterButton.setBounds(12,90,1,1); masterCeilingSlider.setBounds(12,90,1,1);
+    masterMeterLabel.setBounds(12,90,1,1); tempoLabel.setBounds(12,90,1,1);
+    statusLabel.setBounds(12,90,1,1); brandLabel.setBounds(12,90,1,1);
 
-    auto bottom = header.removeFromBottom(42).reduced(190, 2);
-    masterLimiterButton.setBounds(bottom.removeFromLeft(82).reduced(2,2));
-    masterCeilingSlider.setBounds(bottom.removeFromLeft(118).reduced(2,2));
-    masterMeterLabel.setBounds(bottom.removeFromLeft(92).reduced(2,2));
-    tempoLabel.setBounds(bottom.removeFromLeft(220).reduced(5,2));
-    statusLabel.setBounds(bottom.reduced(8,2));
-    brandLabel.setBounds(32,25,145,26);
-
-    auto content = getLocalBounds().withTrimmedTop(136).reduced(10,0);
-    content.removeFromLeft(190);
-    content.removeFromLeft(10);
-    auto inspector = content.removeFromRight(292);
-    pluginCountLabel.setBounds(inspector.getX()+13,inspector.getY()+112,inspector.getWidth()-26,16);
-    scanPluginsButton.setBounds(inspector.getX()+11,inspector.getY()+132,inspector.getWidth()-22,29);
-    fadeInLabel.setBounds(inspector.getX()+13,inspector.getY()+168,58,18);
-    fadeInSlider.setBounds(inspector.getX()+72,inspector.getY()+166,inspector.getWidth()-84,22);
-    fadeOutLabel.setBounds(inspector.getX()+13,inspector.getY()+192,58,18);
-    fadeOutSlider.setBounds(inspector.getX()+72,inspector.getY()+190,inspector.getWidth()-84,22);
-    auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+218,inspector.getWidth()-24,24);
-    auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+246,70,18);
-    auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+244,inspector.getWidth()-94,22);
-    auto slots = inspector.withTrimmedTop(276).reduced(11,0);
-    const int slotHeight = juce::jmax(24,slots.getHeight()/10);
-    for (int i=0;i<10;++i)
-    {
-        auto row = juce::Rectangle<int>(slots.getX(), slots.getY()+i*slotHeight,
-                                        slots.getWidth(), juce::jmin(27,slotHeight-1));
-        pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(42).reduced(1,0));
-        pluginDownButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
-        pluginUpButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
-        pluginBypassButtons[(size_t)i]->setBounds(row.removeFromRight(39).reduced(1,0));
+    // Left inspector: passage/track controls, twin channel strips, then insert rack.
+    const int inspectorX=12, inspectorW=326;
+    scanPluginsButton.setBounds(inspectorX,690,inspectorW,25);
+    pluginCountLabel.setBounds(inspectorX,716,inspectorW,15);
+    fadeInLabel.setBounds(inspectorX,734,55,18);
+    fadeInSlider.setBounds(inspectorX+57,732,inspectorW-60,20);
+    fadeOutLabel.setBounds(inspectorX,755,55,18);
+    fadeOutSlider.setBounds(inspectorX+57,753,inspectorW-60,20);
+    auxBusSelector.setBounds(inspectorX,776,inspectorW,22);
+    auxSendLabel.setBounds(inspectorX,800,65,18);
+    auxSendSlider.setBounds(inspectorX+68,798,inspectorW-68,20);
+    auto slots=juce::Rectangle<int>(inspectorX,820,inspectorW,juce::jmax(120,getHeight()-830));
+    const int slotHeight=juce::jmax(20,slots.getHeight()/10);
+    for(int i=0;i<10;++i){
+        auto row=juce::Rectangle<int>(slots.getX(),slots.getY()+i*slotHeight,slots.getWidth(),juce::jmin(23,slotHeight-1));
+        pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(38).reduced(1,0));
+        pluginDownButtons[(size_t)i]->setBounds(row.removeFromRight(18).reduced(1,0));
+        pluginUpButtons[(size_t)i]->setBounds(row.removeFromRight(18).reduced(1,0));
+        pluginBypassButtons[(size_t)i]->setBounds(row.removeFromRight(34).reduced(1,0));
         pluginSlots[(size_t)i]->setBounds(row.reduced(1,0));
     }
 }
-
 void MainComponent::mouseDown (const juce::MouseEvent& e)
 {
     auto p = e.getPosition();
-    // The left track list is interactive: select a channel or toggle its M/S states.
-    if (libraryArea.contains(p) && !tracks.empty())
-    {
-        const int rowY = libraryArea.getY()+70;
-        const int rowHeight = 51;
-        const int index = (p.y-rowY)/rowHeight;
-        if (index>=0 && index<(int)tracks.size() && p.y<libraryArea.getBottom()-36)
-        {
-            selectedTrack=index;
-            const int localX=p.x-libraryArea.getX();
-            if(p.y>=rowY+20 && localX>=28 && localX<48)
-                tracks[(size_t)index]->mute=!tracks[(size_t)index]->mute;
-            else if(p.y>=rowY+20 && localX>=48 && localX<68)
-                tracks[(size_t)index]->solo=!tracks[(size_t)index]->solo;
-            refreshPluginSlotsForSelectedTrack();
-            repaint();
-            return;
-        }
-    }
     if (timelineArea.contains (p) && ! tracks.empty())
     {
         auto lanes = timelineArea.withTrimmedTop (70).reduced (0, 3);
