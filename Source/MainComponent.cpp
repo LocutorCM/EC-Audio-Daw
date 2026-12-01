@@ -523,7 +523,7 @@ void MainComponent::pluginSlotChanged(int slot, int itemId)
 }
 void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
  auto& t=*tracks[(size_t)i];g.setColour(i%2?juce::Colour(0xff121a25):juce::Colour(0xff151d29));g.fillRect(a);g.setColour(line);g.drawHorizontalLine(a.getBottom(),(float)a.getX(),(float)a.getRight());
- auto head=a.removeFromLeft(132);g.setColour(t.colour);g.fillRect(head.getX(),head.getY(),3,head.getHeight());g.setColour(juce::Colours::white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));g.drawText(t.name.substring(0,18),head.reduced(9,5).removeFromTop(22),juce::Justification::centredLeft);
+ auto head=a.removeFromLeft(148);g.setColour(t.colour);g.fillRect(head.getX(),head.getY(),3,head.getHeight());g.setColour(juce::Colours::white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));g.drawText(t.name.substring(0,18),head.reduced(9,5).removeFromTop(22),juce::Justification::centredLeft);
  g.setFont(9);g.setColour(t.mute?amber:muted);g.drawText(t.mute?"MUTE":"M", juce::Rectangle<int>(head.getX()+10, head.getBottom()-20, 30, 14), juce::Justification::centredLeft);g.setColour(t.solo?cyan:muted);g.drawText(t.solo?"SOLO":"S", juce::Rectangle<int>(head.getX()+49, head.getBottom()-20, 35, 14), juce::Justification::centredLeft);
  auto clip=a.reduced(5,8);
   const double samplesPerPixel = (sampleRate * 16.0) / juce::jmax(1, clip.getWidth());
@@ -852,7 +852,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
     auto p = e.getPosition();
     if (timelineArea.contains (p) && ! tracks.empty())
     {
-        auto lanes = timelineArea.withTrimmedTop (38).reduced (0, 2);
+        auto lanes = timelineArea.withTrimmedTop (70).reduced (0, 3);
         const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
         if (selectedTrack != index) { selectedTrack = index; refreshPluginSlotsForSelectedTrack(); }
