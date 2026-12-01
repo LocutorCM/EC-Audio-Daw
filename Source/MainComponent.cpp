@@ -616,7 +616,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("Q-Referencia:  ▪       Modo Flex: No",48,260,280,16,juce::Justification::centredLeft);
     // Neon dual channel strips.
     auto strip=[&](int x,int width,const juce::String& name,bool master,juce::Colour accent){
-        auto r=juce::Rectangle<int>(x,304,width,360);
+        auto r=juce::Rectangle<int>(x,304,width,330);
         g.setColour(panel);g.fillRoundedRectangle(r.toFloat(),7.0f);g.setColour(violet.withAlpha(.8f));g.drawRoundedRectangle(r.toFloat(),7.0f,1.0f);
         g.setColour(white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
         g.drawText(master?"STEREO OUT":"7   ⚙",r.getX()+6,r.getY()+5,r.getWidth()-12,16,juce::Justification::centred);
@@ -693,28 +693,28 @@ void MainComponent::resized()
     loadSessionButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
     audioSettingsButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
     exportButton.setBounds(ax,18,actionW,30);
-    punchInButton.setBounds(12,674,100,24);
-    inputMonitorButton.setBounds(118,674,100,24);
-    masterLimiterButton.setBounds(224,674,112,24);
-    masterCeilingSlider.setBounds(12,704,210,20);
-    masterMeterLabel.setBounds(228,704,108,20);
+    punchInButton.setBounds(12,644,100,24);
+    inputMonitorButton.setBounds(118,644,100,24);
+    masterLimiterButton.setBounds(224,644,112,24);
+    masterCeilingSlider.setBounds(12,672,210,20);
+    masterMeterLabel.setBounds(228,672,108,20);
     tempoLabel.setBounds(770,50,190,20);
     statusLabel.setBounds(365,H-20,W-380,16);
     brandLabel.setBounds(12,52,125,20);
 
     // Inspector controls stay visible and retain their existing callbacks.
     const int inspectorX=12, inspectorW=326;
-    scanPluginsButton.setBounds(inspectorX,730,inspectorW,24);
-    pluginCountLabel.setBounds(inspectorX,755,inspectorW,14);
-    fadeInLabel.setBounds(inspectorX,772,55,18);
-    fadeInSlider.setBounds(inspectorX+57,770,inspectorW-60,20);
-    fadeOutLabel.setBounds(inspectorX,794,55,18);
-    fadeOutSlider.setBounds(inspectorX+57,792,inspectorW-60,20);
-    auxBusSelector.setBounds(inspectorX,816,inspectorW,22);
-    auxSendLabel.setBounds(inspectorX,840,65,18);
-    auxSendSlider.setBounds(inspectorX+68,838,inspectorW-68,20);
-    auto slots=juce::Rectangle<int>(inspectorX,862,inspectorW,juce::jmax(100,H-870));
-    const int slotHeight=juce::jmax(20,slots.getHeight()/10);
+    scanPluginsButton.setBounds(inspectorX,700,inspectorW,24);
+    pluginCountLabel.setBounds(inspectorX,724,inspectorW,14);
+    fadeInLabel.setBounds(inspectorX,740,55,18);
+    fadeInSlider.setBounds(inspectorX+57,738,inspectorW-60,20);
+    fadeOutLabel.setBounds(inspectorX,762,55,18);
+    fadeOutSlider.setBounds(inspectorX+57,760,inspectorW-60,20);
+    auxBusSelector.setBounds(inspectorX,784,inspectorW,22);
+    auxSendLabel.setBounds(inspectorX,808,65,18);
+    auxSendSlider.setBounds(inspectorX+68,806,inspectorW-68,20);
+    auto slots=juce::Rectangle<int>(inspectorX,830,inspectorW,juce::jmax(140,H-840));
+    const int slotHeight=juce::jmax(14,slots.getHeight()/10);
     for(int i=0;i<10;++i){
         auto row=juce::Rectangle<int>(slots.getX(),slots.getY()+i*slotHeight,slots.getWidth(),juce::jmin(23,slotHeight-1));
         pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(38).reduced(1,0));
