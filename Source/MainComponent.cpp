@@ -628,8 +628,8 @@ void MainComponent::paint(juce::Graphics& g)
     auto header = juce::Rectangle<int>(centerX,centerTop,centerW,34);
     g.setColour(juce::Colour(0xff30343b)); g.fillRect(header);
     g.setColour(text); g.setFont(9.0f); g.drawText("NOMBRE DE PISTA",centerX+12,centerTop+10,trackHeaderW-16,14,juce::Justification::centredLeft);
-    auto ruler = juce::Rectangle<int>(centerX+trackHeaderW,centerTop,centerW-trackHeaderW,34);
-    g.setColour(ruler); g.fillRect(ruler);
+    auto rulerRect = juce::Rectangle<int>(centerX+trackHeaderW,centerTop,centerW-trackHeaderW,34);
+    g.setColour(ruler); g.fillRect(rulerRect);
     auto gridArea = juce::Rectangle<int>(centerX,centerTop+34,centerW,mixerTop-(centerTop+34));
     g.setColour(juce::Colour(0xff24272d)); g.fillRect(gridArea);
     const int timelineX = centerX+trackHeaderW, timelineW=juce::jmax(1,centerW-trackHeaderW);
