@@ -148,7 +148,7 @@ void VisualReferenceComponent::drawTrackTypeScreen(juce::Graphics& g, int w, int
     const int ww=juce::jmin(760,w-36), hh=juce::jmin(760,h-32), x=(w-ww)/2, y=(h-hh)/2;
     g.setColour(juce::Colour(0xff2e2e2e));g.fillRoundedRectangle((float)x,(float)y,(float)ww,(float)hh,12.0f);
     g.setColour(juce::Colour(0xff111111));g.drawRoundedRectangle((float)x,(float)y,(float)ww,(float)hh,12.0f,1.0f);
-    g.saveState();g.addTransform(juce::AffineTransform::translation((float)x,(float)y));
+    juce::Graphics::ScopedSaveState savedState(g);g.addTransform(juce::AffineTransform::translation((float)x,(float)y));
     drawTopBar(g,ww,hh,"Nueva Pista");
     text(g,"Seleccionar tipo de pista",{22,68,ww-44,26},16,white,true);
     text(g,"¿Qué quieres grabar o tocar? Elige un tipo, como en Logic Pro X.",{22,96,ww-44,22},11,muted);
@@ -185,7 +185,6 @@ void VisualReferenceComponent::drawTrackTypeScreen(juce::Graphics& g, int w, int
     text(g,"Crear en:  Al final",{18,hh-45,ww/2,24},11,white);
     button(g,{ww-230,hh-50,96,34},"Cancelar",juce::Colour(0xff3a3a3a));
     button(g,{ww-126,hh-50,108,34},"Crear Pista  →",cyan,true);
-    g.restoreState();
 }
 
 void VisualReferenceComponent::drawDawScreen(juce::Graphics& g, int w, int h)
@@ -267,7 +266,7 @@ void VisualReferenceComponent::drawSettings(juce::Graphics& g, int w, int h)
     const int ww=juce::jmin(960,w-40),hh=juce::jmin(690,h-40),x=(w-ww)/2,y=(h-hh)/2;
     g.setColour(juce::Colour(0xff2e2e2e));g.fillRoundedRectangle((float)x,(float)y,(float)ww,(float)hh,10);
     g.setColour(line);g.drawRoundedRectangle((float)x,(float)y,(float)ww,(float)hh,10,1);
-    g.saveState();g.addTransform(juce::AffineTransform::translation((float)x,(float)y));
+    juce::Graphics::ScopedSaveState savedState(g);g.addTransform(juce::AffineTransform::translation((float)x,(float)y));
     drawTopBar(g,ww,hh,"Ajustes");
     const juce::String tabs[] {"General","Audio","MIDI","Avanzado","Atajos"};
     for(int i=0;i<5;++i)button(g,{14+i*105,64,99,28},tabs[i],settingsTab==i?cyan:juce::Colour(0xff333333));
@@ -287,7 +286,6 @@ void VisualReferenceComponent::drawSettings(juce::Graphics& g, int w, int h)
     text(g,"Vista de ajustes · Valores ilustrativos, no representan dispositivos detectados",{16,hh-36,ww-260,20},9,muted);
     button(g,{ww-228,hh-42,96,30},"Restablecer",juce::Colour(0xff444444));
     button(g,{ww-124,hh-42,108,30},"Guardar",cyan,true);
-    g.restoreState();
 }
 
 void VisualReferenceComponent::paint(juce::Graphics& g)
