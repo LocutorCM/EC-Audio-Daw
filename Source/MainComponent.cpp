@@ -645,15 +645,7 @@ void MainComponent::paint(juce::Graphics& g)
         auto lane=juce::Rectangle<int>(centerX,gridArea.getY()+i*laneH,centerW,laneH);
         g.setColour(i==selectedTrack?selected:juce::Colour(i%2?0xff2a2d33:0xff292c32)); g.fillRect(lane);
         g.setColour(juce::Colour(0xff454a53)); g.drawHorizontalLine(lane.getBottom(),(float)lane.getX(),(float)lane.getRight());
-        auto trackHead=lane.removeFromLeft(trackHeaderW);
-        g.setColour(tracks[(size_t)i]->colour); g.fillRect(trackHead.getX(),trackHead.getY(),3,trackHead.getHeight());
-        g.setColour(text); g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
-        g.drawText(juce::String(i+1)+"   "+tracks[(size_t)i]->name.substring(0,18),trackHead.getX()+10,trackHead.getY()+8,trackHeaderW-18,16,juce::Justification::centredLeft);
-        g.setColour(tracks[(size_t)i]->mute?juce::Colour(0xffd9a44d):mutedText);
-        g.drawText(tracks[(size_t)i]->mute?"M":"M",trackHead.getX()+12,trackHead.getBottom()-20,18,13,juce::Justification::centred);
-        g.setColour(tracks[(size_t)i]->solo?juce::Colour(0xff65bde7):mutedText);
-        g.drawText("S",trackHead.getX()+38,trackHead.getBottom()-20,18,13,juce::Justification::centred);
-        drawTrack(g,juce::Rectangle<int>(timelineX,lane.getY(),timelineW,lane.getHeight()),i);
+        drawTrack(g,juce::Rectangle<int>(centerX,lane.getY(),centerW,lane.getHeight()),i);
     }
     timelineArea = juce::Rectangle<int>(centerX,centerTop,centerW,mixerTop-centerTop);
     const int playX=timelineX+(int)(playhead/(sampleRate*2.0)*timelineW/32.0)%juce::jmax(1,timelineW);
@@ -733,7 +725,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
     auto p = e.getPosition();
     if (timelineArea.contains (p) && ! tracks.empty())
     {
-        auto lanes = timelineArea.withTrimmedTop (116).reduced (0, 3);
+        auto lanes = timelineArea.withTrimmedTop (34).reduced (0, 3);
         const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
         if (selectedTrack != index) { selectedTrack = index; refreshPluginSlotsForSelectedTrack(); }
