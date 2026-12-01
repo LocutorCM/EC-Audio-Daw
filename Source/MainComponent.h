@@ -88,6 +88,7 @@ private:
         std::array<int, 10> pluginSelection{};
         Track() { pluginSelection.fill(1); }
         float gain = 0.8f, pan = 0.0f;
+        std::atomic<float> meterPeak { -100.0f };
         bool mute = false, solo = false;
     };
     void timerCallback() override;
