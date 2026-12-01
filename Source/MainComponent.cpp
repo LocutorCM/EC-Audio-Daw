@@ -551,272 +551,132 @@ void MainComponent::drawTrack(juce::Graphics& g,juce::Rectangle<int> a,int i){
 }
 void MainComponent::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds();
-    const auto W = getWidth();
-    const auto H = getHeight();
-
-    // Deep graphite canvas with subtle blue ambient lighting.
-    g.fillAll(juce::Colour(0xff080c13));
-    juce::ColourGradient backdrop(juce::Colour(0xff111b2b), 0.0f, 70.0f,
-                                  juce::Colour(0xff080c13), (float)W, (float)H, false);
-    g.setGradientFill(backdrop);
-    g.fillRect(bounds);
-
-    const auto card = juce::Colour(0xff101824);
-    const auto cardRaised = juce::Colour(0xff172334);
-    const auto border = juce::Colour(0xff29394d);
-    const auto textMain = juce::Colour(0xffe8f0fb);
-    const auto textSoft = juce::Colour(0xff8fa1b8);
-
-    // Header shell and brand mark.
-    g.setColour(juce::Colour(0xff0d1520));
-    g.fillRect(0, 0, W, 128);
-    g.setColour(border.withAlpha(0.8f));
-    g.drawHorizontalLine(127, 0.0f, (float)W);
-    juce::ColourGradient logoGlow(cyan.withAlpha(0.20f), 0, 0, blue.withAlpha(0.01f), 210, 70, false);
-    g.setGradientFill(logoGlow);
-    g.fillRoundedRectangle(10.0f, 8.0f, 174.0f, 84.0f, 10.0f);
-    g.setColour(cyan);
-    g.fillRoundedRectangle(18.0f, 18.0f, 4.0f, 62.0f, 2.0f);
-    g.setColour(textMain);
-    g.setFont(juce::Font(juce::FontOptions(19.0f).withStyle("Bold")));
-    g.drawText("EC AUDIO", juce::Rectangle<int>(32, 25, 145, 26), juce::Justification::centredLeft);
-    g.setColour(textSoft);
-    g.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold")));
-    g.drawText("PROFESSIONAL DIGITAL AUDIO WORKSTATION",
-               juce::Rectangle<int>(33, 53, 145, 22), juce::Justification::centredLeft);
-
-    // Compact Logic-inspired application menu strip.
-    g.setColour(juce::Colour(0xff0a111d));
-    g.fillRect(0,56,W,24);
-    g.setColour(border.withAlpha(.8f));
-    g.drawHorizontalLine(56,0.0f,(float)W);
-    g.drawHorizontalLine(79,0.0f,(float)W);
-    g.setColour(textSoft);
-    g.setFont(juce::Font(juce::FontOptions(10.0f)));
-    int menuX=18;
-    for(const auto& item : juce::StringArray{"File","Edit","Track","Navigate","Record","Mix","View","Window","Help"})
-    {
-        const int width=item=="Navigate"?62:48;
-        g.drawText(item,juce::Rectangle<int>(menuX,58,width,19),juce::Justification::centredLeft);
-        menuX+=width;
-    }
-    g.setColour(cyan);
-    g.drawText("SMART TEMPO",juce::Rectangle<int>(W-132,58,112,19),juce::Justification::centredRight);
-
-    // Main work areas: dedicated library, arrangement, mixer and inspector.
-    auto content = bounds.withTrimmedTop(136).reduced(10, 0);
-    auto left = content.removeFromLeft(190);
-    content.removeFromLeft(10);
-    auto right = content.removeFromRight(292);
-    content.removeFromRight(10);
-    auto center = content;
-    auto mixer = center.removeFromBottom(juce::jmax(205, H * 29 / 100));
-    center.removeFromBottom(10);
-    auto timeline = center;
-
-    libraryArea = left;
-    inspectorArea = right;
-    mixerArea = mixer;
-    timelineArea = timeline;
-
-    auto drawPanel = [&](juce::Rectangle<int> r, const juce::String& title, juce::Colour accent)
-    {
-        g.setColour(card.withAlpha(0.98f));
-        g.fillRoundedRectangle(r.toFloat(), 9.0f);
-        g.setColour(border.withAlpha(0.85f));
-        g.drawRoundedRectangle(r.toFloat(), 9.0f, 1.0f);
-        g.setColour(accent);
-        g.fillRoundedRectangle((float)r.getX() + 12.0f, (float)r.getY() + 13.0f, 3.0f, 15.0f, 1.5f);
-        g.setColour(textMain);
-        g.setFont(juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
-        g.drawText(title, juce::Rectangle<int>(r.getX()+23, r.getY()+10, r.getWidth()-34, 22),
-                   juce::Justification::centredLeft);
+    const auto bounds=getLocalBounds(); const int W=getWidth(), H=getHeight();
+    const juce::Colour silver(0xffc7ccd5), silverDark(0xffaeb6c2), dark(0xff090811);
+    const juce::Colour panel(0xff171927), panel2(0xff202438), grid(0xff29213f);
+    const juce::Colour cyan(0xff00eaff), magenta(0xffff39c8), neonGreen(0xff7dff75), violet(0xff9a55ff);
+    const juce::Colour white(0xfff4f6ff), soft(0xffaeb6cb);
+    g.fillAll(dark);
+    // Silver Logic-inspired transport deck.
+    g.setColour(silver); g.fillRect(0,0,W,82);
+    g.setColour(silverDark); g.drawHorizontalLine(81,0.0f,(float)W);
+    g.setColour(juce::Colour(0xff30313a));
+    g.fillEllipse(13,13,12,12); g.setColour(juce::Colour(0xffff5f57));g.fillEllipse(14,14,10,10);
+    g.setColour(juce::Colour(0xfffebc2e));g.fillEllipse(32,14,10,10);
+    g.setColour(juce::Colour(0xff28c840));g.fillEllipse(50,14,10,10);
+    g.setColour(juce::Colour(0xff252532));
+    g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
+    g.drawText("EC AUDIO DAW",juce::Rectangle<int>(12,39,120,18),juce::Justification::centredLeft);
+    auto transport=[&](int x,const juce::String& label,juce::Colour fill){g.setColour(fill);g.fillRoundedRectangle((float)x,19.0f,34.0f,30.0f,5.0f);g.setColour(white);g.setFont(juce::Font(juce::FontOptions(13.0f).withStyle("Bold")));g.drawText(label,juce::Rectangle<int>(x,19,34,30),juce::Justification::centred);};
+    transport(150,"|◀",juce::Colour(0xff394052));transport(188,"◀",juce::Colour(0xff394052));
+    transport(226,"■",juce::Colour(0xff394052));transport(264,"▶",juce::Colour(0xff126d83));
+    transport(302,"●",magenta);transport(340,"↻",juce::Colour(0xff394052));
+    // Central project and musical position display.
+    g.setColour(juce::Colour(0xff080b14));g.fillRoundedRectangle(398,7,360,65,7.0f);
+    g.setColour(cyan);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
+    g.drawText("EC Audio 29 - Pistas",juce::Rectangle<int>(410,9,330,15),juce::Justification::centred);
+    g.setFont(juce::Font(juce::FontOptions(24.0f).withStyle("Bold")));
+    g.drawText("001  1  1",juce::Rectangle<int>(410,24,165,29),juce::Justification::centredLeft);
+    g.setFont(8.5f);g.setColour(soft);g.drawText("COMPÁS",juce::Rectangle<int>(413,52,95,13),juce::Justification::centredLeft);
+    g.setColour(white);g.setFont(juce::Font(juce::FontOptions(14.0f).withStyle("Bold")));
+    g.drawText("120",juce::Rectangle<int>(578,25,54,24),juce::Justification::centred);
+    g.setColour(soft);g.setFont(8.0f);g.drawText("CONSERVAR",juce::Rectangle<int>(568,51,76,12),juce::Justification::centred);
+    g.setColour(white);g.setFont(juce::Font(juce::FontOptions(13.0f).withStyle("Bold")));
+    g.drawText("4/4  Do may.",juce::Rectangle<int>(650,26,100,22),juce::Justification::centred);
+    g.setColour(soft);g.setFont(8.0f);g.drawText("TONO",juce::Rectangle<int>(676,51,45,12),juce::Justification::centred);
+    // Transport utility icons and horizontal master level.
+    g.setColour(juce::Colour(0xff252b3a));g.fillRoundedRectangle(782,20,300,28,5.0f);
+    g.setColour(cyan);g.fillEllipse(799,29,10,10);g.setColour(juce::Colour(0xff080b14));g.fillRoundedRectangle(816,31,245,5,2.5f);
+    g.setColour(cyan);g.fillEllipse(944,25,15,15);
+    g.setColour(juce::Colour(0xff46306d));g.fillRoundedRectangle(1093,18,44,31,6.0f);
+    g.setColour(white);g.setFont(juce::Font(juce::FontOptions(12.0f).withStyle("Bold")));g.drawText("1234",1093,18,44,31,juce::Justification::centred);
+    g.setColour(magenta);g.setFont(14.0f);g.drawText("⚠",1147,19,25,28,juce::Justification::centred);
+    g.setColour(juce::Colour(0xff303544));g.setFont(16.0f);g.drawText("☷   ▣   ⌕   ⚙",1180,17,W-1190,31,juce::Justification::centred);
+    // Three-zone workspace: inspector / track arrangement.
+    auto work=bounds.withTrimmedTop(82);
+    auto left=work.removeFromLeft(350); auto center=work;
+    libraryArea=left; inspectorArea=left; mixerArea={}; timelineArea=center;
+    g.setColour(juce::Colour(0xff202331));g.fillRect(left);
+    g.setColour(violet);g.drawVerticalLine(left.getRight()-1,(float)left.getY(),(float)left.getBottom());
+    // Inspector passage section.
+    g.setColour(panel);g.fillRoundedRectangle(8,90,334,116,7.0f);
+    g.setColour(cyan);g.setFont(juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
+    g.drawText("Pasaje: Valores de...",18,96,300,18,juce::Justification::centredLeft);
+    g.setColour(magenta);g.setFont(9.0f);
+    g.drawText("Silenciar     Loop     Cuantizar: No     Q-Swing",18,120,310,15,juce::Justification::centredLeft);
+    g.setColour(white);g.drawText("Transposición     Afinación precisa     Flex y seguir: No",18,140,310,15,juce::Justification::centredLeft);
+    g.drawText("Ganancia                                      > Más",18,160,310,15,juce::Justification::centredLeft);
+    // Track inspector section.
+    g.setColour(panel);g.fillRoundedRectangle(8,212,334,84,7.0f);
+    g.setColour(cyan);g.setFont(juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
+    const auto trackName=tracks.empty()?juce::String("Audio 1"):tracks[(size_t)juce::jlimit(0,(int)tracks.size()-1,selectedTrack)]->name;
+    g.drawText("Pista: "+trackName,18,218,300,18,juce::Justification::centredLeft);
+    g.setColour(cyan);g.setFont(18.0f);g.drawText("≋",18,240,26,28,juce::Justification::centred);
+    g.setColour(white);g.setFont(9.0f);g.drawText("Canal: "+trackName+"     Modo bloqueo: Pre-fader",48,240,280,16,juce::Justification::centredLeft);
+    g.drawText("Q-Referencia:  ▪       Modo Flex: No",48,260,280,16,juce::Justification::centredLeft);
+    // Neon dual channel strips.
+    auto strip=[&](int x,int width,const juce::String& name,bool master,juce::Colour accent){
+        auto r=juce::Rectangle<int>(x,304,width,juce::jmax(170,H-314));
+        g.setColour(panel);g.fillRoundedRectangle(r.toFloat(),7.0f);g.setColour(violet.withAlpha(.8f));g.drawRoundedRectangle(r.toFloat(),7.0f,1.0f);
+        g.setColour(white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
+        g.drawText(master?"STEREO OUT":"7   ⚙",r.getX()+6,r.getY()+5,r.getWidth()-12,16,juce::Justification::centred);
+        int y=r.getY()+25;
+        juce::StringArray labels=master?juce::StringArray{"Ajuste","Ecualizador","Audio FX","Grupo","Read"}:juce::StringArray{"Ajuste","Ecualizador","Input 1","Audio FX","Sends","Sal estéreo","Grupo","Read"};
+        for(auto& label:labels){auto b=juce::Rectangle<int>(r.getX()+7,y,r.getWidth()-14,17);g.setColour(label=="Read"?juce::Colour(0xff187a49):magenta.withAlpha(.88f));g.fillRoundedRectangle(b.toFloat(),4.0f);g.setColour(white);g.setFont(8.0f);g.drawText(label,b,juce::Justification::centred);y+=20;}
+        const int panY=juce::jmin(r.getBottom()-100,y+8);
+        g.setColour(cyan);g.drawEllipse((float)r.getCentreX()-17,(float)panY,34,34,3.0f);g.fillEllipse((float)r.getCentreX()-3,(float)panY+3,6,6);
+        g.setColour(white);g.setFont(8.0f);g.drawText("0.0",r.getCentreX()-18,panY+35,36,13,juce::Justification::centred);
+        const int fy=panY+54, fh=juce::jmax(35,r.getBottom()-fy-35);
+        g.setColour(juce::Colour(0xff080b14));g.fillRoundedRectangle((float)r.getCentreX()-4,(float)fy,8.0f,(float)fh,4.0f);
+        g.setColour(accent);g.fillRoundedRectangle((float)r.getCentreX()-4,(float)(fy+fh*.34f),8.0f,(float)(fh*.66f),4.0f);
+        g.setColour(accent.brighter(.4f));g.fillRoundedRectangle((float)r.getCentreX()-10,(float)(fy+fh*.32f),20.0f,8.0f,3.0f);
+        auto meter=juce::Rectangle<int>(r.getRight()-18,fy,7,fh);g.setColour(juce::Colour(0xff080b14));g.fillRect(meter);
+        float peak=master?juce::Decibels::decibelsToGain(masterPeakDb.load()): (juce::isPositiveAndBelow(selectedTrack,(int)tracks.size())?juce::Decibels::decibelsToGain(tracks[(size_t)selectedTrack]->meterPeak.load()):0.0f);
+        g.setColour(accent);g.fillRect(meter.withTrimmedTop((int)(meter.getHeight()*(1.0f-juce::jlimit(0.0f,1.0f,peak)))));
+        g.setColour(white);g.setFont(8.0f);g.drawText(master?"M   Bnc":"M      S",r.getX()+4,r.getBottom()-28,r.getWidth()-8,13,juce::Justification::centred);
+        g.setFont(9.0f);g.drawText(name,r.getX()+4,r.getBottom()-15,r.getWidth()-8,12,juce::Justification::centred);
     };
-
-    // Track list inspired by the supplied Logic-style reference.
-    drawPanel(left, "TRACKS", cyan);
-    auto trackHeader = juce::Rectangle<int>(left.getX()+9,left.getY()+39,left.getWidth()-18,25);
-    g.setColour(cardRaised); g.fillRoundedRectangle(trackHeader.toFloat(),5.0f);
-    g.setColour(textSoft); g.setFont(juce::Font(juce::FontOptions(8.5f).withStyle("Bold")));
-    g.drawText("CHANNEL",trackHeader.reduced(8,0),juce::Justification::centredLeft);
-    g.drawText("+",trackHeader.removeFromRight(24),juce::Justification::centred);
-    int trackY=left.getY()+70;
-    for(int i=0;i<(int)tracks.size();++i)
-    {
-        auto row=juce::Rectangle<int>(left.getX()+7,trackY,left.getWidth()-14,49);
-        if(i==selectedTrack){g.setColour(blue.withAlpha(.19f));g.fillRoundedRectangle(row.toFloat(),6.0f);}
-        g.setColour(tracks[(size_t)i]->colour);g.fillRoundedRectangle((float)row.getX()+3,(float)row.getY()+7,3.0f,35.0f,1.5f);
-        g.setColour(textSoft);g.setFont(9.0f);
-        g.drawText(juce::String(i+1),juce::Rectangle<int>(row.getX()+10,row.getY()+5,17,15),juce::Justification::centredLeft);
-        g.setColour(textMain);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
-        g.drawText(tracks[(size_t)i]->name.substring(0,17),juce::Rectangle<int>(row.getX()+29,row.getY()+4,row.getWidth()-64,19),juce::Justification::centredLeft);
-        g.setColour(tracks[(size_t)i]->mute?amber:textSoft);g.setFont(juce::Font(juce::FontOptions(8.0f).withStyle("Bold")));
-        g.drawText("M",juce::Rectangle<int>(row.getX()+30,row.getY()+25,16,15),juce::Justification::centred);
-        g.setColour(tracks[(size_t)i]->solo?cyan:textSoft);
-        g.drawText("S",juce::Rectangle<int>(row.getX()+49,row.getY()+25,16,15),juce::Justification::centred);
-        g.setColour(border);g.drawHorizontalLine(row.getBottom(),(float)row.getX()+5,(float)row.getRight()-5);
-        trackY+=51;
-        if(trackY>left.getBottom()-50)break;
+    strip(12,156,"Audio 1",false,neonGreen);strip(180,156,"Stereo Out",true,cyan);
+    // Keep native plugin controls in the lower inspector area.
+    g.setColour(cyan);g.setFont(8.5f);g.drawText("AUDIO FX  /  AU - VST3 INSERTS",12,H-21,320,13,juce::Justification::centredLeft);
+    // Central arrangement header and ruler.
+    g.setColour(juce::Colour(0xff10101c));g.fillRect(center);
+    g.setColour(panel2);g.fillRect(center.getX(),center.getY(),center.getWidth(),36);
+    g.setColour(magenta);g.drawHorizontalLine(center.getY()+34,(float)center.getX(),(float)center.getRight());
+    g.setColour(white);g.setFont(10.0f);
+    g.drawText("Edición     Funciones     Visualización",center.getX()+14,center.getY()+8,270,18,juce::Justification::centredLeft);
+    g.setColour(magenta);g.drawHorizontalLine(center.getY()+32,(float)center.getX()+13,(float)center.getX()+57);
+    g.setColour(violet);g.setFont(9.0f);
+    g.drawText("Ajuste: Inteligente     Arrastre: Sin superpos.",center.getRight()-280,center.getY()+8,270,18,juce::Justification::centredRight);
+    auto trackHeader=center.withTrimmedTop(36).removeFromTop(52);
+    g.setColour(juce::Colour(0xff171525));g.fillRect(trackHeader);
+    g.setColour(white);g.setFont(juce::Font(juce::FontOptions(10.0f).withStyle("Bold")));
+    g.drawText("1     "+(tracks.empty()?juce::String("Audio 1"):trackName)+"     M   S   R",trackHeader.getX()+12,trackHeader.getY()+5,250,18,juce::Justification::centredLeft);
+    g.setColour(cyan);g.drawEllipse((float)trackHeader.getRight()-78,(float)trackHeader.getY()+12,20,20,2.0f);g.drawEllipse((float)trackHeader.getRight()-43,(float)trackHeader.getY()+12,20,20,2.0f);
+    // Dark empty timeline with neon bar divisions 1..31 and subtle subdivisions.
+    auto ruler=trackHeader.withY(trackHeader.getBottom()).withHeight(28);
+    g.setColour(juce::Colour(0xff0c0a17));g.fillRect(ruler);
+    auto gridArea=center.withTrimmedTop(116);
+    g.setColour(juce::Colour(0xff100e1b));g.fillRect(gridArea);
+    const int leftPad=12; const int usable=juce::jmax(1,gridArea.getWidth()-24);
+    for(int bar=0;bar<=31;++bar){
+        int x=gridArea.getX()+leftPad+(bar*usable/32);
+        g.setColour(bar%2==0?cyan.withAlpha(.55f):violet.withAlpha(.22f));
+        g.drawVerticalLine(x,(float)ruler.getY(),(float)gridArea.getBottom()-18);
+        if(bar%2==0){g.setColour(cyan);g.setFont(9.0f);g.drawText(juce::String(bar+1),x+3,ruler.getY()+7,22,13,juce::Justification::centredLeft);}
+        for(int sub=1;sub<4;++sub){int sx=x+sub*juce::jmax(1,usable/32)/4;g.setColour(violet.withAlpha(.12f));g.drawVerticalLine(sx,(float)gridArea.getY(),(float)gridArea.getBottom());}
     }
-    if(tracks.empty()){g.setColour(textSoft);g.setFont(10.0f);g.drawText("Import audio to add tracks",left.reduced(14).withTrimmedTop(80),juce::Justification::centred);}
-    g.setColour(textSoft);g.setFont(8.5f);
-    g.drawText("⌘ I  IMPORT AUDIO",juce::Rectangle<int>(left.getX()+13,left.getBottom()-28,left.getWidth()-26,16),juce::Justification::centredLeft);
-
-    // Arrangement: timeline ruler, track headers, vivid audio waveforms.
-    drawPanel(timeline, "ARRANGEMENT", blue);
-    auto ruler = timeline.withTrimmedTop(38).removeFromTop(32);
-    g.setColour(cardRaised);
-    g.fillRect(ruler);
-    auto trackArea = timeline.withTrimmedTop(70).reduced(0, 3);
-    auto headerWidth = 148;
-    g.setColour(textSoft);
-    g.setFont(9.0f);
-    for (int bar=0; bar<32; ++bar)
-    {
-        const int x = trackArea.getX()+headerWidth+(bar*juce::jmax(1,trackArea.getWidth()-headerWidth)/32);
-        g.setColour(border.withAlpha(0.7f));
-        g.drawVerticalLine(x,(float)ruler.getY(),(float)timeline.getBottom()-5);
-        if (bar%2==0)
-        {
-            g.setColour(textSoft);
-            g.drawText(juce::String(1+bar), juce::Rectangle<int>(x+3,ruler.getY()+8,28,14),
-                       juce::Justification::centredLeft);
-        }
+    for(int y=gridArea.getY()+52;y<gridArea.getBottom();y+=52){g.setColour(grid.withAlpha(.35f));g.drawHorizontalLine(y,(float)gridArea.getX(),(float)gridArea.getRight());}
+    // Draw real track regions when present; the empty session remains truly empty.
+    if(!tracks.empty()){
+        const int laneH=juce::jmax(52,gridArea.getHeight()/(int)tracks.size());
+        auto lanes=gridArea;
+        for(int i=0;i<(int)tracks.size();++i)drawTrack(g,lanes.removeFromTop(laneH),i);
     }
-    if (tracks.empty())
-    {
-        g.setColour(textSoft);
-        g.setFont(14.0f);
-        g.drawText("Drop audio files here or use  + TRACK  to build your session",
-                   trackArea, juce::Justification::centred);
-    }
-    else
-    {
-        const int laneHeight = juce::jmax(58, trackArea.getHeight()/(int)tracks.size());
-        for (int i=0; i<(int)tracks.size(); ++i)
-            drawTrack(g, trackArea.removeFromTop(laneHeight), i);
-    }
-
-    // Lower editor pane: selected clip waveform above the mixer channel bank.
-    drawPanel(mixer, "AUDIO EDITOR  /  MIXER", purple);
-    auto editorWave = juce::Rectangle<int>(mixer.getX()+11,mixer.getY()+36,mixer.getWidth()-22,juce::jmax(48,mixer.getHeight()/3));
-    g.setColour(cardRaised);g.fillRoundedRectangle(editorWave.toFloat(),7.0f);
-    g.setColour(border);g.drawRoundedRectangle(editorWave.toFloat(),7.0f,1.0f);
-    if(juce::isPositiveAndBelow(selectedTrack,(int)tracks.size()))
-    {
-        const auto& selected=*tracks[(size_t)selectedTrack];
-        g.setColour(textMain);g.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold")));
-        g.drawText(selected.name,editorWave.reduced(9,4).removeFromTop(14),juce::Justification::centredLeft);
-        if(!selected.peaks.empty())
-        {
-            const int mid=editorWave.getCentreY()+5;
-            const float scale=(float)(editorWave.getHeight()-23)*.43f;
-            g.setColour(selected.colour.withAlpha(.9f));
-            for(int x=editorWave.getX()+8;x<editorWave.getRight()-8;++x)
-            {
-                const auto k=(size_t)juce::jlimit(0,(int)selected.peaks.size()-1,
-                    (int)((double)(x-editorWave.getX()-8)/juce::jmax(1,editorWave.getWidth()-16)*selected.peaks.size()));
-                const float h=juce::jmax(1.0f,selected.peaks[k]*scale);
-                g.drawVerticalLine(x,mid-h,mid+h);
-            }
-        }
-    }
-    else
-    {
-        g.setColour(textSoft);g.setFont(10.0f);
-        g.drawText("Select an audio region to view its waveform",editorWave,juce::Justification::centred);
-    }
-    auto strips = mixer.reduced(10).withTrimmedTop(editorWave.getBottom()-mixer.getY()+7);
-    const int count = juce::jmin((int)tracks.size(), 8);
-    const int stripCount = juce::jmax(1,count+1);
-    const int gap = 7;
-    const int stripWidth = count == 0 ? 174 : juce::jlimit(104, 142, (strips.getWidth()-gap*(stripCount-1))/stripCount);
-    for (int i=0; i<stripCount; ++i)
-    {
-        auto r = juce::Rectangle<int>(strips.getX()+i*(stripWidth+gap),strips.getY(),
-                                      stripWidth,strips.getHeight());
-        g.setColour(cardRaised);
-        g.fillRoundedRectangle(r.toFloat(),6.0f);
-        g.setColour(border);
-        g.drawRoundedRectangle(r.toFloat(),6.0f,1.0f);
-        const bool master = i==count;
-        const auto accent = master ? cyan : tracks[(size_t)i]->colour;
-        g.setColour(accent);
-        g.fillRoundedRectangle((float)r.getX()+1,(float)r.getY()+1,(float)r.getWidth()-2,3.0f,1.5f);
-        g.setColour(textMain);
-        g.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold")));
-        const auto channelName = master ? juce::String("MASTER") : tracks[(size_t)i]->name.substring(0,12).toUpperCase();
-        g.drawText(channelName, juce::Rectangle<int>(r.getX()+3,r.getY()+9,r.getWidth()-6,17),
-                   juce::Justification::centred);
-        g.setColour(textSoft);
-        g.setFont(8.0f);
-        g.drawText(master ? "STEREO OUT" : "EQ     COMP     FX",
-                   juce::Rectangle<int>(r.getX()+2,r.getY()+28,r.getWidth()-4,14),
-                   juce::Justification::centred);
-        auto meter = juce::Rectangle<int>(r.getCentreX()-5,r.getY()+49,10,juce::jmax(35,r.getHeight()-93));
-        g.setColour(juce::Colour(0xff0a111b));
-        g.fillRoundedRectangle(meter.toFloat(),3.0f);
-        juce::ColourGradient meterGradient(green,0,(float)meter.getBottom(),pink,0,(float)meter.getY(),false);
-        g.setGradientFill(meterGradient);
-        const float peakDb = master ? masterPeakDb.load(std::memory_order_relaxed)
-            : tracks[(size_t)i]->meterPeak.load(std::memory_order_relaxed);
-        const float level01 = juce::jlimit(0.0f,1.0f,juce::Decibels::decibelsToGain(peakDb));
-        auto level = meter.withTrimmedTop((int)(meter.getHeight()*(1.0f-level01)));
-        g.fillRoundedRectangle(level.toFloat(),3.0f);
-        g.setColour(textSoft);
-        g.setFont(8.5f);
-        const auto db = master ? juce::String("0.0 dB") :
-            juce::String(juce::Decibels::gainToDecibels(tracks[(size_t)i]->gain),1)+" dB  ·  PAN "+
-            juce::String((int)std::round(tracks[(size_t)i]->pan*100));
-        g.drawText(db, juce::Rectangle<int>(r.getX(),r.getBottom()-28,r.getWidth(),14),juce::Justification::centred);
-        g.setColour(border);
-        g.drawHorizontalLine(r.getBottom()-37,(float)r.getX()+7,(float)r.getRight()-7);
-        g.setColour(textSoft);
-        g.setFont(8.0f);
-        g.drawText(master ? "LIMITER" : "M  S  FX",
-                   juce::Rectangle<int>(r.getX(),r.getBottom()-20,r.getWidth(),12),juce::Justification::centred);
-    }
-
-    // Inspector with plugin rack visual framing. Native controls are positioned in resized().
-    drawPanel(right, "INSPECTOR", pink);
-    g.setColour(textSoft);
-    g.setFont(8.5f);
-    g.drawText("TRACK INSERTS  /  PROCESSING",
-               juce::Rectangle<int>(right.getX()+13,right.getY()+34,right.getWidth()-26,16),
-               juce::Justification::centredLeft);
-    auto selectedName = tracks.empty() ? juce::String("No channel selected")
-        : tracks[(size_t)juce::jlimit(0,(int)tracks.size()-1,selectedTrack)]->name;
-    g.setColour(cardRaised);
-    g.fillRoundedRectangle((float)right.getX()+10,(float)right.getY()+54,(float)right.getWidth()-20,32.0f,5.0f);
-    g.setColour(textMain);
-    g.setFont(10.0f);
-    g.drawText(selectedName,juce::Rectangle<int>(right.getX()+19,right.getY()+58,right.getWidth()-38,23),
-               juce::Justification::centredLeft);
-    g.setColour(textSoft);
-    g.setFont(8.0f);
-    g.drawText("10 INSERT SLOTS  ·  AU / VST3",
-               juce::Rectangle<int>(right.getX()+13,right.getY()+91,right.getWidth()-26,16),
-               juce::Justification::centredLeft);
-
-    // Playhead overlay.
-    if (isPlaying && sampleRate > 0.0)
-    {
-        const int usable = juce::jmax(1,trackArea.getWidth()-headerWidth);
-        const int x = timeline.getX()+headerWidth+(int)(playhead/(sampleRate*(240.0/124.0)*32.0)*usable)%usable;
-        g.setColour(cyan.withAlpha(0.9f));
-        g.drawVerticalLine(x,(float)timeline.getY()+38,(float)timeline.getBottom()-5);
-        g.setColour(cyan);
-        juce::Path head;
-        head.addTriangle((float)x-5,(float)timeline.getY()+38,(float)x+5,(float)timeline.getY()+38,(float)x,(float)timeline.getY()+46);
-        g.fillPath(head);
-    }
-
-    // Tiny professional footer / state line.
-    g.setColour(textSoft.withAlpha(0.8f));
-    g.setFont(8.5f);
-    g.drawText("EC AUDIO ENGINE  •  SHIFT-CLICK SPLIT  •  DRAG CLIPS TO MOVE / TRIM",
-               juce::Rectangle<int>(12,H-16,360,12),juce::Justification::centredLeft);
+    const int playX=gridArea.getX()+leftPad;
+    g.setColour(violet);g.drawVerticalLine(isPlaying?playX+(int)(playhead/(sampleRate*2.0)*usable/32.0)%usable:playX,(float)ruler.getY(),(float)gridArea.getBottom());
+    g.setColour(violet);g.fillRect(gridArea.getX()+12,gridArea.getBottom()-8,juce::jmax(40,gridArea.getWidth()-24),3);
+    g.setColour(soft);g.setFont(8.0f);g.drawText(statusLabel.getText(),center.getX()+12,H-18,center.getWidth()-24,12,juce::Justification::centredLeft);
 }
 void MainComponent::resized()
 {
