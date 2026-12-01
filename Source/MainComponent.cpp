@@ -569,30 +569,30 @@ void MainComponent::paint(juce::Graphics& g)
 
     // Header shell and brand mark.
     g.setColour(juce::Colour(0xff0d1520));
-    g.fillRect(0, 0, W, 76);
+    g.fillRect(0, 0, W, 104);
     g.setColour(border.withAlpha(0.8f));
-    g.drawHorizontalLine(75, 0.0f, (float)W);
+    g.drawHorizontalLine(103, 0.0f, (float)W);
     juce::ColourGradient logoGlow(cyan.withAlpha(0.20f), 0, 0, blue.withAlpha(0.01f), 210, 70, false);
     g.setGradientFill(logoGlow);
-    g.fillRoundedRectangle(10.0f, 9.0f, 195.0f, 57.0f, 9.0f);
+    g.fillRoundedRectangle(10.0f, 8.0f, 174.0f, 84.0f, 10.0f);
     g.setColour(cyan);
-    g.fillRoundedRectangle(17.0f, 17.0f, 4.0f, 40.0f, 2.0f);
+    g.fillRoundedRectangle(18.0f, 18.0f, 4.0f, 62.0f, 2.0f);
     g.setColour(textMain);
     g.setFont(juce::Font(juce::FontOptions(19.0f).withStyle("Bold")));
-    g.drawText("EC AUDIO", juce::Rectangle<int>(31, 13, 150, 26), juce::Justification::centredLeft);
+    g.drawText("EC AUDIO", juce::Rectangle<int>(32, 25, 145, 26), juce::Justification::centredLeft);
     g.setColour(textSoft);
     g.setFont(juce::Font(juce::FontOptions(9.0f).withStyle("Bold")));
     g.drawText("PROFESSIONAL DIGITAL AUDIO WORKSTATION",
-               juce::Rectangle<int>(32, 39, 170, 15), juce::Justification::centredLeft);
+               juce::Rectangle<int>(33, 53, 145, 22), juce::Justification::centredLeft);
 
     // Main work areas: dedicated library, arrangement, mixer and inspector.
-    auto content = bounds.withTrimmedTop(84).reduced(10, 0);
-    auto left = content.removeFromLeft(205);
+    auto content = bounds.withTrimmedTop(112).reduced(10, 0);
+    auto left = content.removeFromLeft(190);
     content.removeFromLeft(10);
-    auto right = content.removeFromRight(270);
+    auto right = content.removeFromRight(292);
     content.removeFromRight(10);
     auto center = content;
-    auto mixer = center.removeFromBottom(juce::jmax(252, H / 3));
+    auto mixer = center.removeFromBottom(juce::jmax(205, H * 29 / 100));
     center.removeFromBottom(10);
     auto timeline = center;
 
@@ -708,7 +708,7 @@ void MainComponent::paint(juce::Graphics& g)
     const int count = juce::jmin((int)tracks.size(), 8);
     const int stripCount = juce::jmax(1,count+1);
     const int gap = 7;
-    const int stripWidth = juce::jmax(70,(strips.getWidth()-gap*(stripCount-1))/stripCount);
+    const int stripWidth = count == 0 ? 174 : juce::jlimit(104, 142, (strips.getWidth()-gap*(stripCount-1))/stripCount);
     for (int i=0; i<stripCount; ++i)
     {
         auto r = juce::Rectangle<int>(strips.getX()+i*(stripWidth+gap),strips.getY(),
@@ -794,50 +794,55 @@ void MainComponent::paint(juce::Graphics& g)
 }
 void MainComponent::resized()
 {
-    auto header = getLocalBounds().removeFromTop(76);
-    header.removeFromLeft(215);
-    importButton.setBounds(header.removeFromLeft(82).reduced(2,18));
-    addTrackButton.setBounds(header.removeFromLeft(82).reduced(2,18));
-    saveSessionButton.setBounds(header.removeFromLeft(66).reduced(2,18));
-    loadSessionButton.setBounds(header.removeFromLeft(66).reduced(2,18));
-    playButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    stopButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    recordButton.setBounds(header.removeFromLeft(42).reduced(2,16));
-    exportButton.setBounds(header.removeFromRight(82).reduced(2,18));
-    audioSettingsButton.setBounds(header.removeFromRight(104).reduced(2,18));
-    inputMonitorButton.setBounds(header.removeFromRight(104).reduced(2,18));
-    punchInButton.setBounds(header.removeFromRight(94).reduced(2,18));
-    tempoLabel.setBounds(header.removeFromRight(245).reduced(5,18));
-    masterLimiterButton.setBounds(header.removeFromLeft(78).reduced(2,17));
-    masterCeilingSlider.setBounds(header.removeFromLeft(108).reduced(3,20));
-    masterMeterLabel.setBounds(header.removeFromLeft(76).reduced(2,18));
-    statusLabel.setBounds(header.reduced(8,18));
-    brandLabel.setBounds(28,12,160,25);
+    auto header = getLocalBounds().removeFromTop(104);
+    auto top = header.removeFromTop(54).reduced(0, 5);
+    top.removeFromLeft(190);
+    importButton.setBounds(top.removeFromLeft(68).reduced(2,2));
+    addTrackButton.setBounds(top.removeFromLeft(66).reduced(2,2));
+    saveSessionButton.setBounds(top.removeFromLeft(58).reduced(2,2));
+    loadSessionButton.setBounds(top.removeFromLeft(58).reduced(2,2));
+    playButton.setButtonText("PLAY");
+    stopButton.setButtonText("STOP");
+    recordButton.setButtonText("REC");
+    playButton.setBounds(top.removeFromLeft(48).reduced(2,2));
+    stopButton.setBounds(top.removeFromLeft(48).reduced(2,2));
+    recordButton.setBounds(top.removeFromLeft(48).reduced(2,2));
+    exportButton.setBounds(top.removeFromRight(70).reduced(2,2));
+    audioSettingsButton.setBounds(top.removeFromRight(88).reduced(2,2));
+    inputMonitorButton.setBounds(top.removeFromRight(92).reduced(2,2));
+    punchInButton.setBounds(top.removeFromRight(82).reduced(2,2));
 
-    auto content = getLocalBounds().withTrimmedTop(84).reduced(10,0);
-    content.removeFromLeft(205);
+    auto bottom = header.removeFromBottom(42).reduced(190, 2);
+    masterLimiterButton.setBounds(bottom.removeFromLeft(82).reduced(2,2));
+    masterCeilingSlider.setBounds(bottom.removeFromLeft(118).reduced(2,2));
+    masterMeterLabel.setBounds(bottom.removeFromLeft(92).reduced(2,2));
+    tempoLabel.setBounds(bottom.removeFromLeft(220).reduced(5,2));
+    statusLabel.setBounds(bottom.reduced(8,2));
+    brandLabel.setBounds(32,25,145,26);
+
+    auto content = getLocalBounds().withTrimmedTop(112).reduced(10,0);
+    auto browser = content.removeFromLeft(190);
     content.removeFromLeft(10);
-    auto inspector = content.removeFromRight(270);
+    auto inspector = content.removeFromRight(292);
     pluginCountLabel.setBounds(inspector.getX()+13,inspector.getY()+112,inspector.getWidth()-26,16);
     scanPluginsButton.setBounds(inspector.getX()+11,inspector.getY()+132,inspector.getWidth()-22,29);
-    auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+168,inspector.getWidth()-24,24);
-    auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+194,70,18);
-    auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+192,inspector.getWidth()-94,22);
-    fadeInLabel.setBounds(inspector.getX()+13,inspector.getY()+168,58,18); fadeInSlider.setBounds(inspector.getX()+72,inspector.getY()+166,inspector.getWidth()-84,22);
-    fadeOutLabel.setBounds(inspector.getX()+13,inspector.getY()+192,58,18); fadeOutSlider.setBounds(inspector.getX()+72,inspector.getY()+190,inspector.getWidth()-84,22);
-    auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+216,inspector.getWidth()-24,24);
-    auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+242,70,18);
-    auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+240,inspector.getWidth()-94,22);
-    auto slots = inspector.withTrimmedTop(270).reduced(11,0);
-    const int slotHeight = juce::jmax(27,slots.getHeight()/10);
+    fadeInLabel.setBounds(inspector.getX()+13,inspector.getY()+168,58,18);
+    fadeInSlider.setBounds(inspector.getX()+72,inspector.getY()+166,inspector.getWidth()-84,22);
+    fadeOutLabel.setBounds(inspector.getX()+13,inspector.getY()+192,58,18);
+    fadeOutSlider.setBounds(inspector.getX()+72,inspector.getY()+190,inspector.getWidth()-84,22);
+    auxBusSelector.setBounds(inspector.getX()+12,inspector.getY()+218,inspector.getWidth()-24,24);
+    auxSendLabel.setBounds(inspector.getX()+13,inspector.getY()+246,70,18);
+    auxSendSlider.setBounds(inspector.getX()+80,inspector.getY()+244,inspector.getWidth()-94,22);
+    auto slots = inspector.withTrimmedTop(276).reduced(11,0);
+    const int slotHeight = juce::jmax(24,slots.getHeight()/10);
     for (int i=0;i<10;++i)
     {
         auto row = juce::Rectangle<int>(slots.getX(), slots.getY()+i*slotHeight,
-                                        slots.getWidth(), juce::jmin(29,slotHeight-2));
-        pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(39).reduced(1,0));
+                                        slots.getWidth(), juce::jmin(27,slotHeight-1));
+        pluginEditButtons[(size_t)i]->setBounds(row.removeFromRight(42).reduced(1,0));
         pluginDownButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
         pluginUpButtons[(size_t)i]->setBounds(row.removeFromRight(19).reduced(1,0));
-        pluginBypassButtons[(size_t)i]->setBounds(row.removeFromRight(37).reduced(1,0));
+        pluginBypassButtons[(size_t)i]->setBounds(row.removeFromRight(39).reduced(1,0));
         pluginSlots[(size_t)i]->setBounds(row.reduced(1,0));
     }
 }
@@ -927,7 +932,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
     {
         auto m = mixerArea.reduced (7).withTrimmedTop (30);
         const int count = juce::jmin ((int) tracks.size(), 8);
-        const int channelWidth = juce::jmax (75, m.getWidth() / (count + 1));
+        const int channelWidth = count == 0 ? 174 : juce::jlimit (104, 142, (m.getWidth() - 7 * count) / (count + 1));
         const int index = (p.x - m.getX()) / channelWidth;
         if (index >= 0 && index < count)
         {
