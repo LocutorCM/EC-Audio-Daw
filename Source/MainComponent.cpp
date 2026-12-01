@@ -119,6 +119,7 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info){
  t->transport.getNextAudioBlock({&scratch,0,trackSamples});
  { const juce::ScopedLock lock(pluginLock); juce::MidiBuffer midi; for(size_t slot=0;slot<t->plugins.size();++slot) if(t->plugins[slot] && !t->pluginBypassed[slot].load(std::memory_order_relaxed)) t->plugins[slot]->processBlock(scratch,midi); }
  for(int i=0;i<trackSamples;++i){const auto position=playhead+i;const auto clipOffset=position-t->timelineStartSamples;const float gain=t->gain*interpolateAutomation(t->gainAutomation,position,1.0f);const float pan=juce::jlimit(-1.0f,1.0f,interpolateAutomation(t->panAutomation,position,t->pan));float envelope=1.0f;if(t->fadeInSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)clipOffset/(float)t->fadeInSamples));if(t->fadeOutSamples>0)envelope=juce::jmin(envelope,juce::jlimit(0.0f,1.0f,(float)(clipLength-clipOffset)/(float)t->fadeOutSamples));const float leftGain=gain*envelope*(pan>0?1.0f-pan:1.0f),rightGain=gain*envelope*(pan<0?1.0f+pan:1.0f);scratch.setSample(0,i,scratch.getSample(0,i)*leftGain);if(scratch.getNumChannels()>1)scratch.setSample(1,i,scratch.getSample(1,i)*rightGain);}
+ float trackPeak=0.0f;for(int ch=0;ch<juce::jmin(2,scratch.getNumChannels());++ch)trackPeak=juce::jmax(trackPeak,scratch.getMagnitude(ch,0,trackSamples));t->meterPeak.store(juce::Decibels::gainToDecibels(trackPeak,-100.0f),std::memory_order_relaxed);
  if(t->auxBus>0 && t->auxBus<=4 && t->auxSend>0.0f){auto& aux=auxBuffers[(size_t)(t->auxBus-1)];aux.addFrom(0,0,scratch,0,0,trackSamples,t->auxSend);if(aux.getNumChannels()>1 && scratch.getNumChannels()>1)aux.addFrom(1,0,scratch,1,0,trackSamples,t->auxSend);}
  if(info.buffer->getNumChannels()>0)info.buffer->addFrom(0,info.startSample,scratch,0,0,trackSamples);
  if(info.buffer->getNumChannels()>1)info.buffer->addFrom(1,info.startSample,scratch,1,0,trackSamples);}
@@ -740,7 +741,10 @@ void MainComponent::paint(juce::Graphics& g)
         g.fillRoundedRectangle(meter.toFloat(),3.0f);
         juce::ColourGradient meterGradient(green,0,(float)meter.getBottom(),pink,0,(float)meter.getY(),false);
         g.setGradientFill(meterGradient);
-        auto level = meter.withTrimmedTop((int)(meter.getHeight()*(master?0.19f:1.0f-(tracks[(size_t)juce::jmax(0,i)]->gain*0.72f))));
+        const float peakDb = master ? masterPeakDb.load(std::memory_order_relaxed)
+            : tracks[(size_t)i]->meterPeak.load(std::memory_order_relaxed);
+        const float level01 = juce::jlimit(0.0f,1.0f,juce::Decibels::decibelsToGain(peakDb));
+        auto level = meter.withTrimmedTop((int)(meter.getHeight()*(1.0f-level01)));
         g.fillRoundedRectangle(level.toFloat(),3.0f);
         g.setColour(textSoft);
         g.setFont(8.5f);
@@ -854,6 +858,25 @@ void MainComponent::resized()
 void MainComponent::mouseDown (const juce::MouseEvent& e)
 {
     auto p = e.getPosition();
+    // The left track list is interactive: select a channel or toggle its M/S states.
+    if (libraryArea.contains(p) && !tracks.empty())
+    {
+        const int rowY = libraryArea.getY()+70;
+        const int rowHeight = 51;
+        const int index = (p.y-rowY)/rowHeight;
+        if (index>=0 && index<(int)tracks.size() && p.y<libraryArea.getBottom()-36)
+        {
+            selectedTrack=index;
+            const int localX=p.x-libraryArea.getX();
+            if(p.y>=rowY+20 && localX>=28 && localX<48)
+                tracks[(size_t)index]->mute=!tracks[(size_t)index]->mute;
+            else if(p.y>=rowY+20 && localX>=48 && localX<68)
+                tracks[(size_t)index]->solo=!tracks[(size_t)index]->solo;
+            refreshPluginSlotsForSelectedTrack();
+            repaint();
+            return;
+        }
+    }
     if (timelineArea.contains (p) && ! tracks.empty())
     {
         auto lanes = timelineArea.withTrimmedTop (70).reduced (0, 3);
