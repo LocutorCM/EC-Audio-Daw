@@ -60,9 +60,11 @@ public:
     void scanPlugins();
     void pluginSlotChanged (int slot, int itemId);
     void openPluginEditor (int slot);
+    void movePluginSlot (int slot, int direction);
     bool keyPressed (const juce::KeyPress&) override;
     void removeSelectedTrack();
     void refreshPluginSlotsForSelectedTrack();
+    void refreshTrackAuxControls();
 private:
     struct Track
     {
@@ -73,12 +75,20 @@ private:
         juce::AudioTransportSource transport;
         std::vector<float> peaks;
         std::vector<std::pair<juce::int64, float>> gainAutomation;
+        std::vector<std::pair<juce::int64, float>> panAutomation;
+        juce::int64 fadeInSamples = 0, fadeOutSamples = 0;
+        int auxBus = 0;
+        float auxSend = 0.0f;
         juce::int64 timelineStartSamples = 0, trimStartSamples = 0, trimEndSamples = 0;
         bool timelineStarted = false;
         std::array<std::unique_ptr<juce::AudioPluginInstance>, 10> plugins;
+        // Keep editor windows attached to their owning track and insert.
+        std::array<std::unique_ptr<juce::DocumentWindow>, 10> pluginWindows;
+        std::array<std::atomic<bool>, 10> pluginBypassed {};
         std::array<int, 10> pluginSelection{};
         Track() { pluginSelection.fill(1); }
         float gain = 0.8f, pan = 0.0f;
+        std::atomic<float> meterPeak { -100.0f };
         bool mute = false, solo = false;
     };
     void timerCallback() override;
@@ -95,6 +105,12 @@ private:
     juce::AudioFormatManager formats;
     std::vector<std::unique_ptr<Track>> tracks;
     juce::AudioBuffer<float> scratch;
+    std::array<juce::AudioBuffer<float>, 4> auxBuffers;
+    std::array<float, 4> auxReturnGain {{ 1.0f, 1.0f, 1.0f, 1.0f }};
+    juce::dsp::Limiter<float> masterLimiter;
+    std::atomic<bool> masterLimiterEnabled { true };
+    std::atomic<float> masterCeilingDb { -1.0f };
+    std::atomic<float> masterPeakDb { -100.0f };
     juce::TimeSliceThread recordingThread { "EC Audio Recording Writer" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> inputRecordingWriter;
     InputCaptureCallback inputCaptureCallback;
@@ -111,9 +127,15 @@ private:
     juce::TextButton importButton{"Import"}, addTrackButton{"+ Track"}, saveSessionButton{"Save"}, loadSessionButton{"Open"}, playButton{"▶"}, stopButton{"■"}, recordButton{"●"}, exportButton{"Export"};
     juce::Label statusLabel, tempoLabel, brandLabel, pluginCountLabel;
     juce::TextButton scanPluginsButton { "SCAN PLUGINS" };
+    juce::ComboBox auxBusSelector;
+    juce::Slider auxSendSlider, masterCeilingSlider, fadeInSlider, fadeOutSlider;
+    juce::Label auxSendLabel, masterMeterLabel, fadeInLabel, fadeOutLabel;
+    juce::TextButton masterLimiterButton { "LIMITER ON" };
     std::array<std::unique_ptr<juce::ComboBox>, 10> pluginSlots;
     std::array<std::unique_ptr<juce::TextButton>, 10> pluginEditButtons;
-    std::array<std::unique_ptr<juce::DocumentWindow>, 10> pluginWindows;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginBypassButtons;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginUpButtons;
+    std::array<std::unique_ptr<juce::TextButton>, 10> pluginDownButtons;
     juce::AudioPluginFormatManager pluginFormats;
     juce::KnownPluginList knownPlugins;
     juce::Array<juce::PluginDescription> pluginDescriptions;
@@ -124,7 +146,7 @@ private:
     int selectedTrack = 0;
     int draggingMixerTrack = -1;
     int timelineDragTrack = -1, timelineDragMode = 0, timelineDragStartX = 0;
-    juce::int64 timelineDragOriginal = 0;
+    juce::int64 timelineDragOriginal = 0, timelineDragOriginalEnd = 0;
     juce::int64 playhead = 0;
     juce::Rectangle<int> timelineArea, mixerArea, libraryArea, inspectorArea;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)

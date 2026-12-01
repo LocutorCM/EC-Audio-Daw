@@ -1,11 +1,11 @@
 #include <JuceHeader.h>
-#include "MainComponent.h"
+#include "VisualReferenceComponent.h"
 
 class ECAudioDawApplication final : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override { return "EC Audio Daw"; }
-    const juce::String getApplicationVersion() override { return "0.1.0"; }
+    const juce::String getApplicationName() override { return "EC Audio Daw · Visual Preview"; }
+    const juce::String getApplicationVersion() override { return "29.1-preview"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise (const juce::String&) override
@@ -21,8 +21,9 @@ public:
         explicit MainWindow (const juce::String& name)
             : DocumentWindow (name, juce::Colour (0xff101216), allButtons)
         {
-            setUsingNativeTitleBar (true);
-            setContentOwned (new MainComponent(), true);
+            setUsingNativeTitleBar (false);
+            setTitleBarHeight (0);
+            setContentOwned (new VisualReferenceComponent(), true);
             setResizable (true, true);
             centreWithSize (1440, 900);
             setVisible (true);
