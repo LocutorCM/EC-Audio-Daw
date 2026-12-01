@@ -251,7 +251,20 @@ void VisualReferenceComponent::drawMixer(juce::Graphics& g, int w, int h)
         text(g,"Input 1-2",{x+8,194,stripW-16,16},9,muted,false,juce::Justification::centred);
         for(int slot=0;slot<5;++slot){g.setColour(juce::Colour(0xff171717));g.fillRoundedRectangle((float)(x+7),(float)(218+slot*28),(float)(stripW-14),23,3);text(g,slot==0?"Ajuste":slot==1?"Audio FX":slot==2?"Send":slot==3?"Salida":"Grupo",{x+12,221+slot*28,stripW-24,16},8,slot==1?ac:muted);}
         g.setColour(juce::Colour(0xff171717));g.fillEllipse((float)(x+stripW/2-17),380,34,34);
-        g.setColour(ac);g.drawArc((float)(x+stripW/2-14),383,28,28,-2.4f,1.0f,true,2);
+        // JUCE Graphics in this project version has no drawArc(); render a compact
+        // illuminated knob scale with native ellipses and a pointer line instead.
+        g.setColour(ac);
+        for (int tick = 0; tick < 5; ++tick)
+        {
+            const float angle = juce::MathConstants<float>::pi * (1.15f + 0.175f * (float) tick);
+            const float cx = (float) (x + stripW / 2) + std::cos(angle) * 15.0f;
+            const float cy = 397.0f + std::sin(angle) * 15.0f;
+            g.fillEllipse(cx - 1.5f, cy - 1.5f, 3.0f, 3.0f);
+        }
+        const float pointerAngle = -0.75f;
+        g.drawLine((float) (x + stripW / 2), 397.0f,
+                   (float) (x + stripW / 2) + std::cos(pointerAngle) * 10.0f,
+                   397.0f + std::sin(pointerAngle) * 10.0f, 2.0f);
         g.setColour(juce::Colour(0xff161616));g.fillRoundedRectangle((float)(x+stripW/2-5),425,10.0f,(float)(h-520),4);
         g.setColour(ac);g.fillRoundedRectangle((float)(x+stripW/2-10),465,20,9,3);
         g.setColour(juce::Colour(0xff39ff88));g.fillRoundedRectangle((float)(x+stripW-20),426,5.0f,(float)(h-520),2);
