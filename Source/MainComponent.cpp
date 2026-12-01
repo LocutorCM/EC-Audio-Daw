@@ -591,7 +591,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xff46306d));g.fillRoundedRectangle(1093,18,44,31,6.0f);
     g.setColour(white);g.setFont(juce::Font(juce::FontOptions(12.0f).withStyle("Bold")));g.drawText("1234",1093,18,44,31,juce::Justification::centred);
     g.setColour(magenta);g.setFont(14.0f);g.drawText("⚠",1147,19,25,28,juce::Justification::centred);
-    g.setColour(juce::Colour(0xff303544));g.setFont(16.0f);g.drawText("☷   ▣   ⌕   ⚙",1180,17,W-1190,31,juce::Justification::centred);
+    g.setColour(juce::Colour(0xff303544));g.setFont(12.0f);g.drawText("TRANSPORT  /  PROJECT",1085,24,90,18,juce::Justification::centred);
     // Three-zone workspace: inspector / track arrangement.
     auto work=bounds.withTrimmedTop(82);
     auto left=work.removeFromLeft(350); auto center=work;
@@ -680,30 +680,40 @@ void MainComponent::paint(juce::Graphics& g)
 }
 void MainComponent::resized()
 {
-    // Header transport controls are positioned over the matching visual controls.
-    importButton.setBounds(12,90,1,1); addTrackButton.setBounds(12,90,1,1);
-    saveSessionButton.setBounds(12,90,1,1); loadSessionButton.setBounds(12,90,1,1);
+    // Real controls occupy the same visual zones as the Logic-inspired artwork.
+    const int W=getWidth(), H=getHeight();
     playButton.setButtonText("▶"); playButton.setBounds(264,19,34,30);
     stopButton.setButtonText("■"); stopButton.setBounds(226,19,34,30);
     recordButton.setButtonText("●"); recordButton.setBounds(302,19,34,30);
-    punchInButton.setBounds(12,90,1,1); inputMonitorButton.setBounds(12,90,1,1);
-    audioSettingsButton.setBounds(12,90,1,1); exportButton.setBounds(12,90,1,1);
-    masterLimiterButton.setBounds(12,90,1,1); masterCeilingSlider.setBounds(12,90,1,1);
-    masterMeterLabel.setBounds(12,90,1,1); tempoLabel.setBounds(12,90,1,1);
-    statusLabel.setBounds(12,90,1,1); brandLabel.setBounds(12,90,1,1);
+    const int actionW=juce::jlimit(58,72,(W-1120-30)/6);
+    int ax=W-(actionW+5)*6-12;
+    importButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
+    addTrackButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
+    saveSessionButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
+    loadSessionButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
+    audioSettingsButton.setBounds(ax,18,actionW,30); ax+=actionW+5;
+    exportButton.setBounds(ax,18,actionW,30);
+    punchInButton.setBounds(12,674,100,24);
+    inputMonitorButton.setBounds(118,674,100,24);
+    masterLimiterButton.setBounds(224,674,112,24);
+    masterCeilingSlider.setBounds(12,704,210,20);
+    masterMeterLabel.setBounds(228,704,108,20);
+    tempoLabel.setBounds(770,50,190,20);
+    statusLabel.setBounds(365,H-20,W-380,16);
+    brandLabel.setBounds(12,52,125,20);
 
-    // Left inspector: passage/track controls, twin channel strips, then insert rack.
+    // Inspector controls stay visible and retain their existing callbacks.
     const int inspectorX=12, inspectorW=326;
-    scanPluginsButton.setBounds(inspectorX,690,inspectorW,25);
-    pluginCountLabel.setBounds(inspectorX,716,inspectorW,15);
-    fadeInLabel.setBounds(inspectorX,734,55,18);
-    fadeInSlider.setBounds(inspectorX+57,732,inspectorW-60,20);
-    fadeOutLabel.setBounds(inspectorX,755,55,18);
-    fadeOutSlider.setBounds(inspectorX+57,753,inspectorW-60,20);
-    auxBusSelector.setBounds(inspectorX,776,inspectorW,22);
-    auxSendLabel.setBounds(inspectorX,800,65,18);
-    auxSendSlider.setBounds(inspectorX+68,798,inspectorW-68,20);
-    auto slots=juce::Rectangle<int>(inspectorX,820,inspectorW,juce::jmax(120,getHeight()-830));
+    scanPluginsButton.setBounds(inspectorX,730,inspectorW,24);
+    pluginCountLabel.setBounds(inspectorX,755,inspectorW,14);
+    fadeInLabel.setBounds(inspectorX,772,55,18);
+    fadeInSlider.setBounds(inspectorX+57,770,inspectorW-60,20);
+    fadeOutLabel.setBounds(inspectorX,794,55,18);
+    fadeOutSlider.setBounds(inspectorX+57,792,inspectorW-60,20);
+    auxBusSelector.setBounds(inspectorX,816,inspectorW,22);
+    auxSendLabel.setBounds(inspectorX,840,65,18);
+    auxSendSlider.setBounds(inspectorX+68,838,inspectorW-68,20);
+    auto slots=juce::Rectangle<int>(inspectorX,862,inspectorW,juce::jmax(100,H-870));
     const int slotHeight=juce::jmax(20,slots.getHeight()/10);
     for(int i=0;i<10;++i){
         auto row=juce::Rectangle<int>(slots.getX(),slots.getY()+i*slotHeight,slots.getWidth(),juce::jmin(23,slotHeight-1));
