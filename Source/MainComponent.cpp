@@ -821,7 +821,7 @@ void MainComponent::resized()
     brandLabel.setBounds(32,25,145,26);
 
     auto content = getLocalBounds().withTrimmedTop(112).reduced(10,0);
-    auto browser = content.removeFromLeft(190);
+    content.removeFromLeft(190);
     content.removeFromLeft(10);
     auto inspector = content.removeFromRight(292);
     pluginCountLabel.setBounds(inspector.getX()+13,inspector.getY()+112,inspector.getWidth()-26,16);
