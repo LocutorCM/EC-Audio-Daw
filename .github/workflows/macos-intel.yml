@@ -5,7 +5,7 @@ concurrency:
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, native-effects-pro ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
