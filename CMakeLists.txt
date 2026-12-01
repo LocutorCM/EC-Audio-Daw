@@ -21,8 +21,8 @@ juce_generate_juce_header(EC_Audio_Daw)
 
 target_sources(EC_Audio_Daw PRIVATE
   Source/Main.cpp
-  Source/MainComponent.cpp
-  Source/MainComponent.h)
+  Source/VisualReferenceComponent.cpp
+  Source/VisualReferenceComponent.h)
 
 target_compile_definitions(EC_Audio_Daw PRIVATE
   JUCE_PLUGINHOST_AU=1
