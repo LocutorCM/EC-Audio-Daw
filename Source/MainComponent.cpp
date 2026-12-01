@@ -588,21 +588,21 @@ void MainComponent::paint(juce::Graphics& g)
 
     // Compact Logic-inspired application menu strip.
     g.setColour(juce::Colour(0xff0a111d));
-    g.fillRect(0,104,W,24);
+    g.fillRect(0,56,W,24);
     g.setColour(border.withAlpha(.8f));
-    g.drawHorizontalLine(104,0.0f,(float)W);
-    g.drawHorizontalLine(127,0.0f,(float)W);
+    g.drawHorizontalLine(56,0.0f,(float)W);
+    g.drawHorizontalLine(79,0.0f,(float)W);
     g.setColour(textSoft);
     g.setFont(juce::Font(juce::FontOptions(10.0f)));
     int menuX=18;
     for(const auto& item : juce::StringArray{"File","Edit","Track","Navigate","Record","Mix","View","Window","Help"})
     {
         const int width=item=="Navigate"?62:48;
-        g.drawText(item,juce::Rectangle<int>(menuX,106,width,19),juce::Justification::centredLeft);
+        g.drawText(item,juce::Rectangle<int>(menuX,58,width,19),juce::Justification::centredLeft);
         menuX+=width;
     }
     g.setColour(cyan);
-    g.drawText("SMART TEMPO",juce::Rectangle<int>(W-132,106,112,19),juce::Justification::centredRight);
+    g.drawText("SMART TEMPO",juce::Rectangle<int>(W-132,58,112,19),juce::Justification::centredRight);
 
     // Main work areas: dedicated library, arrangement, mixer and inspector.
     auto content = bounds.withTrimmedTop(136).reduced(10, 0);
