@@ -719,7 +719,7 @@ void MainComponent::mouseDown (const juce::MouseEvent& e)
     auto p = e.getPosition();
     if (timelineArea.contains (p) && ! tracks.empty())
     {
-        auto lanes = timelineArea.withTrimmedTop (70).reduced (0, 3);
+        auto lanes = timelineArea.withTrimmedTop (116).reduced (0, 3);
         const int laneHeight = juce::jmax (58, lanes.getHeight() / (int) tracks.size());
         const int index = juce::jlimit (0, (int) tracks.size() - 1, (p.y - lanes.getY()) / laneHeight);
         if (selectedTrack != index) { selectedTrack = index; refreshPluginSlotsForSelectedTrack(); }
