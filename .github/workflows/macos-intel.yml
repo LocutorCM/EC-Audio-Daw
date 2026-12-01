@@ -16,16 +16,24 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Install CMake
-        run: brew install cmake
+      - name: Install build tools
+        run: brew install cmake ninja ccache
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: macos-intel-ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            macos-intel-ccache-${{ runner.os }}-
       - name: Configure x86_64
         run: >-
-          cmake -S . -B build
+          cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_OSX_ARCHITECTURES=x86_64
           -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
       - name: Build standalone and native effects
-        run: cmake --build build --config Release --parallel 2
+        run: cmake --build build --config Release --parallel 4
       - name: Upload EC Audio Daw and native plugin bundles
         uses: actions/upload-artifact@v4
         with:
