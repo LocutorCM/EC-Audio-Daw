@@ -570,9 +570,9 @@ void MainComponent::paint(juce::Graphics& g)
 
     // Header shell and brand mark.
     g.setColour(juce::Colour(0xff0d1520));
-    g.fillRect(0, 0, W, 104);
+    g.fillRect(0, 0, W, 128);
     g.setColour(border.withAlpha(0.8f));
-    g.drawHorizontalLine(103, 0.0f, (float)W);
+    g.drawHorizontalLine(127, 0.0f, (float)W);
     juce::ColourGradient logoGlow(cyan.withAlpha(0.20f), 0, 0, blue.withAlpha(0.01f), 210, 70, false);
     g.setGradientFill(logoGlow);
     g.fillRoundedRectangle(10.0f, 8.0f, 174.0f, 84.0f, 10.0f);
@@ -586,8 +586,26 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("PROFESSIONAL DIGITAL AUDIO WORKSTATION",
                juce::Rectangle<int>(33, 53, 145, 22), juce::Justification::centredLeft);
 
+    // Compact Logic-inspired application menu strip.
+    g.setColour(juce::Colour(0xff0a111d));
+    g.fillRect(0,104,W,24);
+    g.setColour(border.withAlpha(.8f));
+    g.drawHorizontalLine(104,0.0f,(float)W);
+    g.drawHorizontalLine(127,0.0f,(float)W);
+    g.setColour(textSoft);
+    g.setFont(juce::Font(juce::FontOptions(10.0f)));
+    int menuX=18;
+    for(const auto& item : juce::StringArray{"File","Edit","Track","Navigate","Record","Mix","View","Window","Help"})
+    {
+        const int width=item=="Navigate"?62:48;
+        g.drawText(item,juce::Rectangle<int>(menuX,106,width,19),juce::Justification::centredLeft);
+        menuX+=width;
+    }
+    g.setColour(cyan);
+    g.drawText("SMART TEMPO",juce::Rectangle<int>(W-132,106,112,19),juce::Justification::centredRight);
+
     // Main work areas: dedicated library, arrangement, mixer and inspector.
-    auto content = bounds.withTrimmedTop(112).reduced(10, 0);
+    auto content = bounds.withTrimmedTop(136).reduced(10, 0);
     auto left = content.removeFromLeft(190);
     content.removeFromLeft(10);
     auto right = content.removeFromRight(292);
@@ -802,7 +820,7 @@ void MainComponent::paint(juce::Graphics& g)
 }
 void MainComponent::resized()
 {
-    auto header = getLocalBounds().removeFromTop(104);
+    auto header = getLocalBounds().removeFromTop(128);
     auto top = header.removeFromTop(54).reduced(0, 5);
     top.removeFromLeft(190);
     importButton.setBounds(top.removeFromLeft(68).reduced(2,2));
@@ -828,7 +846,7 @@ void MainComponent::resized()
     statusLabel.setBounds(bottom.reduced(8,2));
     brandLabel.setBounds(32,25,145,26);
 
-    auto content = getLocalBounds().withTrimmedTop(112).reduced(10,0);
+    auto content = getLocalBounds().withTrimmedTop(136).reduced(10,0);
     content.removeFromLeft(190);
     content.removeFromLeft(10);
     auto inspector = content.removeFromRight(292);
