@@ -588,10 +588,8 @@ void MainComponent::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xff252b3a));g.fillRoundedRectangle(782,20,300,28,5.0f);
     g.setColour(cyan);g.fillEllipse(799,29,10,10);g.setColour(juce::Colour(0xff080b14));g.fillRoundedRectangle(816,31,245,5,2.5f);
     g.setColour(cyan);g.fillEllipse(944,25,15,15);
-    g.setColour(juce::Colour(0xff46306d));g.fillRoundedRectangle(1093,18,44,31,6.0f);
-    g.setColour(white);g.setFont(juce::Font(juce::FontOptions(12.0f).withStyle("Bold")));g.drawText("1234",1093,18,44,31,juce::Justification::centred);
-    g.setColour(magenta);g.setFont(14.0f);g.drawText("⚠",1147,19,25,28,juce::Justification::centred);
-    g.setColour(juce::Colour(0xff303544));g.setFont(12.0f);g.drawText("TRANSPORT  /  PROJECT",1085,24,90,18,juce::Justification::centred);
+    g.setColour(juce::Colour(0xff303544));g.setFont(9.0f);
+    g.drawText("MASTER",1088,25,34,16,juce::Justification::centred);
     // Three-zone workspace: inspector / track arrangement.
     auto work=bounds.withTrimmedTop(82);
     auto left=work.removeFromLeft(350); auto center=work;
