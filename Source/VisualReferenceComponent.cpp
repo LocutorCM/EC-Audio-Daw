@@ -334,8 +334,9 @@ void VisualReferenceComponent::mouseDown(const juce::MouseEvent& e)
         const int ww=juce::jmin(760,w-36),x=(w-ww)/2,y=(h-juce::jmin(760,h-32))/2;
         const int cw=(ww-44-30)/4;
         if(p.y>=y+132 && p.y<y+270){selectedTrackType=juce::jlimit(0,3,(p.x-x-22)/(cw+10));repaint();return;}
-        if(p.y>h-75 && p.x>w-ww/2){screen=Screen::daw;overlay=Overlay::none;repaint();return;}
-        if(p.y>h-75 && p.x<x+ww/2){screen=Screen::project;repaint();return;}
+        const int hh=juce::jmin(760,h-32);
+        if(p.y>=y+hh-64 && p.y<=y+hh && p.x>=x+ww-136){screen=Screen::daw;overlay=Overlay::none;repaint();return;}
+        if(p.y>=y+hh-64 && p.y<=y+hh && p.x<x+ww-136){screen=Screen::project;repaint();return;}
     }
     else
     {
